@@ -1,6 +1,6 @@
 # byebye-env
 
-Keeps a `.env` file encrypted as a public GitHub release asset and gives it back with a password and PIN. One Go binary. Security depends only on the password and PIN; nothing in this repo is secret, so do not add obfuscation or hide the source. User docs are in `README.md`; contributor rules in `CONTRIBUTING.md`. The site is `docs/index.html`, served by GitHub Pages at https://byebyeenv.cite.co.il.
+Keeps a `.env` file encrypted as a public GitHub release asset and gives it back with a password and PIN. One Go binary. Security depends only on the password and PIN; nothing in this repo is secret, so do not add obfuscation or hide the source. User docs are in `README.md`; contributor rules in `CONTRIBUTING.md`. The site is `docs/index.html`, served by GitHub Pages (main, /docs) at https://byebyeenv.cite.co.il. DNS is a proxied CNAME to `tomerfooks.github.io` in the cite.co.il zone (Cloudflare account wpmasterisrael), so TLS terminates at Cloudflare (zone SSL mode flexible) and GitHub never issues its own certificate. Push to main and Pages redeploys.
 
 ## Files
 
