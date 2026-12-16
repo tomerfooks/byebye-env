@@ -1,6 +1,5 @@
 name: Release
 
-# Push a tag like v1.2.3 to build every platform and publish a GitHub release.
 on:
   push:
     tags: ['v*']
@@ -13,20 +12,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - run: go vet ./... && go test ./...
-      - name: Build
-        run: |
-          for t in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
-            os=${t%/*}; arch=${t#*/}; ext=; [ "$os" = windows ] && ext=.exe
-            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
-              -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" \
-              -o "dist/byebye-env-$os-$arch$ext" .
-          done
-          cd dist && sha256sum * > SHA256SUMS
-      - name: Publish
+      - name: check the version in the script matches the tag
+        run: grep -qx "version=${GITHUB_REF_NAME#v}" byebye-env
+      - run: sha256sum byebye-env > SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" byebye-env SHA256SUMS --generate-notes --title "$GITHUB_REF_NAME"
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes --verify-tag

@@ -4,13 +4,10 @@ Please report vulnerabilities privately through [GitHub's advisory form](https:/
 
 Useful reports include anything that lets someone:
 
-- make `unpack` overwrite a differing file without `-force`, or `push` commit plaintext;
-- run code or exhaust memory through a crafted `.age` or `.env` file;
-- make byebye-env leak the passphrase or decrypted values (to disk, logs, the network or another process) beyond what the README describes;
-- supply the passphrase without a terminal.
+- see the passphrase or decrypted data through a command line, environment variable, log or file beyond what the README describes;
+- make byebye-env overwrite a differing file without a yes, or commit anything other than the encrypted file;
+- run code through a crafted file name or encrypted file.
 
-Flaws in the age format or its Go implementation belong upstream at [FiloSottile/age](https://github.com/FiloSottile/age); tell us too, so we can update.
-
-The threat model is in the README under "Security model". A compromised machine, and secrets after they have been exported into a shell, are out of scope.
+The README's "Security" section describes what the format does not protect against, including the lack of authentication in `openssl enc`. A compromised machine and a decrypted plaintext file are out of scope.
 
 Only the latest release gets fixes.

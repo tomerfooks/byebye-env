@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>byebye-env: your .env in git, encrypted</title>
-<meta name="description" content="byebye-env keeps .env files in git, encrypted with a passphrase as standard age files. One command commits them; after a clone the variables load into a file, your shell or one command. One Go binary, MIT.">
+<title>byebye-env: encrypt your .env with one small script</title>
+<meta name="description" content="byebye-env is a short bash script that encrypts a .env, a JSON of keys or any single file with a passphrase through openssl, and decrypts it back. It can commit the encrypted file alone. MIT.">
 <link rel="canonical" href="https://byebyeenv.cite.co.il/">
-<meta property="og:title" content="byebye-env: your .env in git, encrypted">
-<meta property="og:description" content="Commit your .env encrypted. Get it back anywhere with a passphrase. One Go binary.">
+<meta property="og:title" content="byebye-env: encrypt your .env with one small script">
+<meta property="og:description" content="Encrypt any single file with a passphrase. About 60 lines of bash on top of openssl.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://byebyeenv.cite.co.il/">
 <meta name="twitter:card" content="summary">
@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:ital,wght@0,600;1,600&display=swap" rel="stylesheet">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"byebye-env","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","license":"https://opensource.org/licenses/MIT","url":"https://byebyeenv.cite.co.il/","codeRepository":"https://github.com/tomerfooks/byebye-env","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Tomer Fooks","url":"https://github.com/tomerfooks"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"byebye-env","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux","license":"https://opensource.org/licenses/MIT","url":"https://byebyeenv.cite.co.il/","codeRepository":"https://github.com/tomerfooks/byebye-env","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Tomer Fooks","url":"https://github.com/tomerfooks"}}
 </script>
 <style>
 :root {
@@ -103,7 +103,7 @@ pre .err { color: var(--code-err); }
   <nav aria-label="Sections">
     <a href="#use">Use</a>
     <a href="#git">Git</a>
-    <a href="#syntax">.env syntax</a>
+    <a href="#format">Format</a>
     <a href="#security">Security</a>
     <a href="#install">Install</a>
     <a href="https://github.com/tomerfooks/byebye-env" class="gh" rel="noopener">GitHub ↗</a>
@@ -113,126 +113,110 @@ pre .err { color: var(--code-err); }
 <main>
 <section class="hero">
   <div>
-    <div class="eyebrow">Open source · Go · MIT</div>
-    <h1>Your <em>.env</em> in git, encrypted.</h1>
-    <p class="lede">byebye-env commits <code>.env.age</code> and keeps the plaintext in <code>.gitignore</code>. After a clone, one passphrase puts the variables back into the file, your shell, or a single command.</p>
+    <div class="eyebrow">Open source · bash + openssl · MIT</div>
+    <h1>Encrypt your <em>.env</em> with one small script.</h1>
+    <p class="lede">byebye-env turns a <code>.env</code>, a JSON of keys or any single file into a passphrase-encrypted binary, and back. It is about 60 lines of bash you can read before you run it, and it needs nothing beyond <code>openssl</code>.</p>
     <div class="btn-row">
       <a class="btn primary" href="#install">Install</a>
-      <a class="btn" href="https://github.com/tomerfooks/byebye-env">Read the source</a>
+      <a class="btn" href="https://github.com/tomerfooks/byebye-env/blob/main/byebye-env">Read the script</a>
     </div>
   </div>
-  <pre class="term" aria-label="Example session"><code><span class="p">$ </span>byebye-env push
+  <pre class="term" aria-label="Example session"><code><span class="p">$ </span>byebye-env
+File [.env]: ../DevOps/keys.json
+Output [../DevOps/keys.json.enc]:
 Passphrase:
 Again:
-<span class="ok">added .env to .gitignore</span>
-<span class="ok">packed .env -> .env.age</span>
-[main 3f2a1c9] Update encrypted env (.env.age)
+<span class="ok">packed ../DevOps/keys.json -> ../DevOps/keys.json.enc</span>
+Commit ../DevOps/keys.json.enc? [y/N] y
+<span class="ok">committed ../DevOps/keys.json.enc (not pushed)</span>
 
-<span class="c"># on another machine, after git clone</span>
-<span class="p">$ </span><span class="k">eval</span> <span class="s">"$(byebye-env export)"</span>
+<span class="c"># later, or on another machine</span>
+<span class="p">$ </span>byebye-env ../DevOps/keys.json.enc
+File [../DevOps/keys.json.enc]:
 Passphrase:
-<span class="p">$ </span>echo $DATABASE_URL
-postgres://app@db.internal/prod</code></pre>
+Output [../DevOps/keys.json]:
+<span class="ok">unpacked ../DevOps/keys.json.enc -> ../DevOps/keys.json</span></code></pre>
 </section>
 
 <section class="section">
   <div class="stats">
-    <div class="stat">1 command<small>to check, encrypt, commit and push your <code>.env</code>.</small></div>
-    <div class="stat">0 crypto<small>of its own. Encryption is <code>filippo.io/age</code>, the reference implementation.</small></div>
-    <div class="stat">256 MiB<small>of scrypt memory and about a second of CPU for every passphrase guess.</small></div>
-    <div class="stat">0 files<small>written by <code>export</code> and <code>run</code>. Only <code>unpack</code> writes one.</small></div>
+    <div class="stat">1 file<small>of bash, about 60 lines, <code>shellcheck</code> clean.</small></div>
+    <div class="stat">0 installs<small>beyond <code>bash</code> and <code>openssl</code>, which macOS and Linux already have.</small></div>
+    <div class="stat">1 commit<small>at most, holding only the encrypted file, after you say yes. Never a push.</small></div>
+    <div class="stat">0 secrets<small>in arguments or the environment. The passphrase is typed and reaches openssl through a pipe.</small></div>
   </div>
 </section>
 
 <section class="section" id="use">
   <div class="eyebrow">Use</div>
-  <h2>Push once, get it back three ways</h2>
-  <p style="max-width:62ch"><code>push</code> checks the file, encrypts it to <code>.env.age</code>, commits that and nothing else, and pushes. Run it again after any change. On the other side, pick where the values go.</p>
+  <h2>It asks, you answer</h2>
+  <p style="max-width:62ch">Run <code>byebye-env</code> and it asks which file. Tab completes paths. It works out the direction from the file itself: an encrypted file starts with openssl's <code>Salted__</code> header, and anything else is plain.</p>
   <div class="grid">
     <div class="card">
-      <span class="pill">export</span>
-      <h3>Into this shell</h3>
-      <p>Prints one <code>export</code> line per variable. Nothing touches the disk.</p>
-      <pre><code><span class="k">eval</span> <span class="s">"$(byebye-env export)"</span></code></pre>
+      <span class="pill">encrypt</span>
+      <h3>A plain file</h3>
+      <p>Asks for an output name, default <code>FILE.enc</code>, and a passphrase: at least 12 characters, typed twice. Re-encrypting needs the passphrase that opens the existing output, and an unchanged file leaves it alone.</p>
+      <pre><code><span class="p">$ </span>byebye-env keys.json</code></pre>
     </div>
     <div class="card">
-      <span class="pill">run</span>
-      <h3>Into one command</h3>
-      <p>The variables exist only in that process. On Unix, byebye-env replaces itself with the command.</p>
-      <pre><code>byebye-env run npm start</code></pre>
+      <span class="pill">decrypt</span>
+      <h3>An encrypted file</h3>
+      <p>Asks for the passphrase, then the output name. The original name is stored inside, so <code>vault.bin</code> comes back as <code>keys.json</code>. Written with mode 600; a differing file is overwritten only after a yes.</p>
+      <pre><code><span class="p">$ </span>byebye-env vault.bin</code></pre>
     </div>
     <div class="card">
-      <span class="pill">unpack</span>
-      <h3>Back to a file</h3>
-      <p>Writes <code>.env</code> byte for byte, comments and blank lines included, with mode 0600.</p>
-      <pre><code>byebye-env unpack</code></pre>
+      <span class="pill">any file</span>
+      <h3>Not only .env</h3>
+      <p>JSON, PEM keys, certificates, binary data: the bytes come back exactly. One file at a time; tar a folder first.</p>
+      <pre><code><span class="p">$ </span>byebye-env ~/certs/server.key</code></pre>
     </div>
   </div>
-  <p style="max-width:62ch;margin-top:1.5rem">Several files share one passphrase: <code>byebye-env push .env .env.production</code>. With <code>export</code> and <code>run</code>, a later file wins.</p>
 </section>
 
 <section class="section narrow" id="git">
   <div class="eyebrow">Git</div>
-  <h2>Plaintext never reaches a commit</h2>
+  <h2>One question, one file</h2>
+  <p>When the encrypted file sits in a git repository and has changes, byebye-env asks <code>Commit FILE.enc? [y/N]</code>. Yes commits that file alone. Anything else you had staged stays staged, and nothing is pushed.</p>
   <ul>
-    <li>The plaintext file goes into <code>.gitignore</code> if git doesn't ignore it yet.</li>
-    <li>A plaintext file git already tracks is refused, with the commands to untrack it. Its secrets are in the history, so rotate them.</li>
-    <li><code>push</code> commits only the <code>.age</code> files and <code>.gitignore</code>, whatever else you had staged.</li>
-    <li>An unchanged <code>.env</code> leaves <code>.env.age</code> as it was, so there is no empty commit.</li>
+    <li>If git already tracks the plaintext file, you get a warning: its contents are in the history, so rotate those secrets.</li>
+    <li>It never edits <code>.gitignore</code>. Add the plaintext file there yourself.</li>
+    <li>Outside a repository there is no question at all.</li>
   </ul>
-  <p>The file is a standard <a href="https://age-encryption.org">age</a> file holding your <code>.env</code> byte for byte. If byebye-env disappears, your secrets don't:</p>
-  <pre><code><span class="p">$ </span>age -d .env.age > .env</code></pre>
 </section>
 
-<section class="section" id="syntax">
-  <div class="two">
-    <div>
-      <div class="eyebrow">.env syntax</div>
-      <h2>Pack refuses a file it can't load later</h2>
-      <p>The same parser checks the file before encryption and reads it in <code>export</code> and <code>run</code>, so a file that packs always loads. Errors name the line.</p>
-      <pre><code><span class="p">$ </span>byebye-env pack
-<span class="err">byebye-env: .env: line 12: unterminated "-quoted value; nothing written</span></code></pre>
-      <p>Names use letters, digits and <code>_</code>, so each one is a valid shell variable. A name set twice is an error. There is no <code>${VAR}</code> expansion; <code>pack</code> notes any value that contains one.</p>
-    </div>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>You write</th><th>You get</th></tr></thead>
-        <tbody>
-          <tr><td><code># comment</code></td><td>kept in the file, skipped on export</td></tr>
-          <tr><td><code>KEY=value # note</code></td><td><code>value</code></td></tr>
-          <tr><td><code>KEY=a#b</code></td><td><code>a#b</code> (a comment needs a space before <code>#</code>)</td></tr>
-          <tr><td><code>export KEY=1</code></td><td><code>1</code></td></tr>
-          <tr><td><code>KEY='$literal'</code></td><td><code>$literal</code>, no escapes</td></tr>
-          <tr><td><code>KEY="a\nb"</code></td><td>two lines; also <code>\t \" \\ \$</code></td></tr>
-          <tr><td>quoted value over several lines</td><td>kept, so PEM keys work</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
+<section class="section narrow" id="format">
+  <div class="eyebrow">Format</div>
+  <h2>Plain openssl, no lock-in</h2>
+  <p>The encrypted file is exactly what <code>openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -salt</code> produces. Inside is one line, <code>BENV1 &lt;original name&gt;</code>, then your file's bytes. If byebye-env disappears, openssl still opens it:</p>
+  <pre><code><span class="p">$ </span>openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 \
+    -in keys.json.enc | tail -n +2 > keys.json</code></pre>
+  <p>Files move between OpenSSL 3 on Linux and the LibreSSL that ships with macOS. CI runs every test on both, including stock macOS bash 3.2.</p>
 </section>
 
 <section class="section narrow" id="security">
   <div class="eyebrow">Security</div>
-  <h2>The passphrase is typed, never passed</h2>
-  <p>byebye-env reads the passphrase from the terminal with echo off. No flag, environment variable or pipe can supply it, which keeps it out of shell history, CI logs and the context of an AI coding agent running commands for you. A new passphrase needs at least 12 characters and is typed twice; four or five random words work well.</p>
-  <p>Anyone who can read the repo can guess passphrases offline. scrypt makes each guess cost about a second of CPU and 256 MiB of memory, so a long random passphrase is out of reach and a short one is not.</p>
-  <p>Old versions of <code>.env.age</code> stay in git history and still open with the passphrase that made them. Changing the passphrase does not retire them; rotating the secrets does.</p>
+  <h2>What it protects, and what it doesn't</h2>
+  <p>Everything rests on the passphrase. Anyone with the encrypted file can guess offline, and PBKDF2-SHA256 at 600,000 iterations slows each guess without stopping a GPU. Twelve characters is the minimum the script accepts; four or five random words are a safe length.</p>
+  <p>The passphrase is read from the terminal with echo off, which keeps it out of shell history, process lists, CI logs and the context of an AI coding agent running commands for you.</p>
+  <p>Old versions of an encrypted file stay in git history and still open with the passphrase that made them. Rotating the secrets is what retires them.</p>
   <div class="callout">
-    <p>Out of scope: a compromised machine, where a keylogger sees the passphrase, and secrets after you load them. <code>export</code> leaves values in your shell's environment, <code>unpack</code> writes a plaintext file, and <code>run</code> is the narrowest of the three.</p>
+    <p><code>openssl enc</code> has no authenticated mode. A wrong passphrase is caught, but a deliberate edit to the encrypted file is not. If someone can tamper with your files, use <a href="https://age-encryption.org">age</a>, which authenticates. A compromised machine and the decrypted file are out of scope.</p>
   </div>
 </section>
 
 <section class="section narrow" id="install">
   <div class="eyebrow">Install</div>
-  <h2>One command</h2>
-  <pre><code><span class="p">$ </span>go install github.com/tomerfooks/byebye-env@latest</code></pre>
-  <p>Or download a binary for macOS, Linux or Windows from the <a href="https://github.com/tomerfooks/byebye-env/releases/latest">latest release</a> and check it against <code>SHA256SUMS</code>.</p>
+  <h2>Download one file</h2>
+  <pre><code><span class="p">$ </span>curl -fsSL https://github.com/tomerfooks/byebye-env/releases/latest/download/byebye-env \
+    -o ~/.local/bin/byebye-env
+<span class="p">$ </span>chmod +x ~/.local/bin/byebye-env</code></pre>
+  <p>Any folder on your <code>PATH</code> works. Check it against <code>SHA256SUMS</code> in the <a href="https://github.com/tomerfooks/byebye-env/releases/latest">latest release</a>, or read it first: it is short. On Windows, use WSL or Git Bash.</p>
   <h3>Claude Code skill</h3>
-  <p>The repo ships a skill that teaches Claude Code to prepare a repo and hand you the one command to run. It never sees the passphrase or the plaintext.</p>
+  <p>The repo ships a skill that teaches Claude Code to prepare a repo and hand you the command to run. It never sees the passphrase or the plaintext.</p>
   <pre><code><span class="p">$ </span>mkdir -p ~/.claude/skills/byebye-env
 <span class="p">$ </span>curl -fsSL https://raw.githubusercontent.com/tomerfooks/byebye-env/main/skill/SKILL.md \
     -o ~/.claude/skills/byebye-env/SKILL.md</code></pre>
-  <p>The <a href="https://github.com/tomerfooks/byebye-env#readme">README</a> covers every command and flag.</p>
+  <p>Up to v0.3.0 byebye-env was a Go program that wrote age files; those releases are still on the <a href="https://github.com/tomerfooks/byebye-env/releases">releases page</a>, and their files open with <code>age -d</code>.</p>
 </section>
 </main>
 

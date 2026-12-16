@@ -1,62 +1,40 @@
 ---
 name: byebye-env
-description: Encrypt a repo's .env with a passphrase and commit the encrypted .env.age, or get it back after cloning, into a file, the shell or one command. Use this whenever the user wants to store, back up, sync, commit or push env files, API keys or secrets in a git repo, says "byebye-env", "encrypt my .env", "push my env to github", "restore the env on this machine", or asks how to get their secrets onto a new machine, even if they don't name the tool.
+description: Encrypt a .env, a JSON of keys or any single file with a passphrase into a binary file, optionally commit only that encrypted file, or decrypt it back after cloning. Use this whenever the user wants to store, back up, sync or commit env files, API keys or secrets in a git repo, says "byebye-env", "encrypt my .env", "encrypt this keys file", "restore the env on this machine", or asks how to get their secrets onto a new machine, even if they don't name the tool.
 ---
 
 # byebye-env
 
-`byebye-env` keeps `.env` files in git safely. The plaintext stays local and gitignored, and an encrypted copy, `FILE.age`, is committed. `FILE.age` is a standard age file holding the `.env` byte for byte.
+`byebye-env` is a bash script on top of `openssl`. It asks which file to use. A plain file is encrypted into a binary file (default `FILE.enc`); an encrypted one is decrypted, by default back to its original name. After encrypting, if the output is in a git repo, it asks whether to commit that one file. It never pushes and never edits `.gitignore`.
 
-The passphrase never passes through you. The binary reads it only from the terminal with echo off and refuses to run without one, so your shell tool cannot run these commands. Don't ask the user for their passphrase, don't put it in a command, and don't try to feed it another way. Your part is preparing the repo, handing the user one command to run in their own terminal, and checking the result afterwards.
+The passphrase never passes through you. The script reads every answer, the passphrase included, from the terminal, so your shell tool cannot run it. Don't ask the user for their passphrase, don't put it in a command, and don't try to feed it another way. Your part is preparing things, handing the user one command for their own terminal, and checking the result.
 
-Don't read the plaintext env files either. The binary does all the reading.
+Don't read the plaintext secret files either.
 
-## Commands
+## Encrypt and commit
 
-```
-byebye-env push [FILE...]          pack, then commit only the .age files and .gitignore, and git push
-byebye-env pack [FILE...]          check FILE (default .env) and encrypt it to FILE.age
-byebye-env unpack [FILE.age...]    decrypt back to the file (default .env.age); -force overwrites
-byebye-env export [FILE.age...]    eval "$(byebye-env export)" loads the variables into the shell
-byebye-env run [FILE.age... --] CMD  run CMD with the variables, no file written
-```
-
-What the binary already guarantees, so you don't need to check by hand:
-- the `.env` must parse before it is encrypted; errors name the line;
-- each plaintext file is added to `.gitignore` if git doesn't ignore it yet;
-- it refuses a plaintext file that git already tracks;
-- `push` commits only the `.age` files and `.gitignore`, even if other changes are staged, and makes no commit when nothing changed;
-- the passphrase that opens an existing `.age` is asked once; a new one needs 12 characters and a second entry;
-- `unpack` never overwrites a file that differs without `-force`.
-
-## Push the env
-
-1. Make sure the binary exists: `command -v byebye-env`. If it is missing, `go install github.com/tomerfooks/byebye-env@latest`, or a binary from https://github.com/tomerfooks/byebye-env/releases/latest.
-2. Look at the repo without opening secret files: `git rev-parse --show-toplevel`, `git remote -v`, `git status --short`, and `ls -a` to see which env files exist. Ask which to include if there is more than `.env` and the user didn't say.
-3. Check that no plaintext env file is tracked: `git ls-files | grep -E '(^|/)\.env'`. Anything other than `*.age` and `*.example` means its secrets are in the history: tell the user it needs `git rm --cached FILE` and the secrets inside rotated.
-4. If the repo is public (`gh repo view --json visibility`), say so. Anyone can then try passphrases offline, so a long one matters more.
+1. Make sure the script exists: `command -v byebye-env`. If not:
+   `curl -fsSL https://github.com/tomerfooks/byebye-env/releases/latest/download/byebye-env -o ~/.local/bin/byebye-env && chmod +x ~/.local/bin/byebye-env`
+2. Look around without opening secret files: `git rev-parse --show-toplevel`, `git status --short`, `ls -a`.
+3. Make sure git won't pick up the plaintext. `git ls-files | grep -E '(^|/)\.env'` (or the file's name) must not list it. If it is tracked, its secrets are in the history: tell the user it needs `git rm --cached FILE` and the secrets rotated. If it isn't ignored (`git check-ignore -q FILE` fails), suggest adding it to `.gitignore`; the script won't.
+4. If the repo is public (`gh repo view --json visibility`), say so: anyone can try passphrases offline, so it should be four or five random words.
 5. Give the user one paste-ready command with the absolute path and no inline comments (zsh runs `#` comments as arguments):
 
    ```
-   cd /abs/path/to/repo && byebye-env push
+   cd /abs/path/to/repo && byebye-env FILE
    ```
 
-   It asks for the passphrase, twice the first time. Recommend four or five random words.
-6. When they say it's done, check: `git log -1 --stat` shows only `.age` files and maybe `.gitignore`, and `git ls-files | grep -E '(^|/)\.env'` lists only `.age` files.
+   It asks for the file (Enter keeps `FILE`), the output name, the passphrase (twice the first time) and whether to commit.
+6. When they say it's done, check `git log -1 --stat` shows only the encrypted file. Pushing is up to them.
 
-## Restore on another machine
-
-After cloning, install the binary if needed, then give the user one of these for their terminal:
+## Decrypt
 
 ```
-cd /abs/path/to/repo && byebye-env unpack
-cd /abs/path/to/repo && byebye-env run npm start
+cd /abs/path/to/repo && byebye-env FILE.enc
 ```
 
-`eval "$(byebye-env export)"` loads the variables into their current shell. If a local `.env` differs, `unpack` stops; let the user decide about `-force`.
+It asks for the passphrase and the output name, and asks before overwriting a file that differs.
 
-Without byebye-env, `age -d .env.age > .env` gives the same file.
+Without the script: `openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -in FILE.enc | tail -n +2 > FILE`.
 
-## Strength
-
-Guessing the passphrase is the weak point. scrypt makes each guess cost about a second of CPU and 256 MiB of memory. A short PIN falls quickly; four or five random words are out of reach. Old `.age` versions stay in git history and still open with the passphrase that made them, so rotating the secrets themselves is what really retires them.
+`.env.age` files from byebye-env v0.3.0 and earlier are age files: `age -d .env.age > .env`.

@@ -2,12 +2,11 @@
 
 <h1 align="center">byebye-env</h1>
 
-<p align="center">Keep your <code>.env</code> in git, encrypted. Get it back anywhere with a passphrase.</p>
+<p align="center">Encrypt a <code>.env</code>, a JSON of keys, or any single file with a passphrase. One bash script on top of <code>openssl</code>.</p>
 
 <p align="center">
 <a href="https://github.com/tomerfooks/byebye-env/actions/workflows/ci.yml"><img src="https://github.com/tomerfooks/byebye-env/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 <a href="https://github.com/tomerfooks/byebye-env/releases/latest"><img src="https://img.shields.io/github/v/release/tomerfooks/byebye-env" alt="Release"></a>
-<a href="https://goreportcard.com/report/github.com/tomerfooks/byebye-env"><img src="https://goreportcard.com/badge/github.com/tomerfooks/byebye-env" alt="Go Report Card"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT"></a>
 </p>
 
@@ -15,125 +14,92 @@
 
 ---
 
-byebye-env keeps `.env` files in git, encrypted with a passphrase. The plaintext stays on your machine and in `.gitignore`; `.env.age` is committed. After a clone, one command puts the variables back into the file, into your shell, or into a single command.
+byebye-env is a single bash script of about 60 lines that you can read before you run it. It asks which file you mean. If the file is plain, it encrypts it into a binary file. If it is a file it encrypted earlier, it decrypts it back. It needs nothing beyond `bash` and `openssl`, which macOS and Linux already have.
 
 ```console
-$ byebye-env push
+$ byebye-env
+File [.env]: ../DevOps/keys.json
+Output [../DevOps/keys.json.enc]:
 Passphrase:
 Again:
-added .env to .gitignore
-packed .env -> .env.age
-[main 3f2a1c9] Update encrypted env (.env.age)
+packed ../DevOps/keys.json -> ../DevOps/keys.json.enc
+Commit ../DevOps/keys.json.enc? [y/N] y
+committed ../DevOps/keys.json.enc (not pushed)
 
-$ git clone git@github.com:you/app.git && cd app     # on another machine
-$ eval "$(byebye-env export)"
+$ rm ../DevOps/keys.json        # later, or on another machine
+$ byebye-env
+File [.env]: ../DevOps/keys.json.enc
 Passphrase:
-$ echo $DATABASE_URL
-postgres://app@db.internal/prod
+Output [../DevOps/keys.json]:
+unpacked ../DevOps/keys.json.enc -> ../DevOps/keys.json
 ```
-
-`.env.age` is a standard [age](https://age-encryption.org) file holding your `.env` byte for byte, so it also opens without this tool:
-
-```sh
-age -d .env.age > .env
-```
-
-Encryption comes from `filippo.io/age`, the reference implementation. byebye-env has no cryptography of its own; it adds the `.env` checks, the git steps and the ways to load the values.
 
 ## Install
 
 ```sh
-go install github.com/tomerfooks/byebye-env@latest
+curl -fsSL https://github.com/tomerfooks/byebye-env/releases/latest/download/byebye-env -o ~/.local/bin/byebye-env
+chmod +x ~/.local/bin/byebye-env
 ```
 
-Or download a binary for macOS, Linux or Windows from the [latest release](https://github.com/tomerfooks/byebye-env/releases/latest) and check it against `SHA256SUMS`.
+Any folder on your `PATH` works. The release also has a `SHA256SUMS` file to check the download against, or you can copy [`byebye-env`](byebye-env) from this repo by hand.
 
-## Commands
+## What it does
 
-| Command | What it does |
-|---|---|
-| `push [FILE...]` | Runs `pack`, then commits only the `.age` files and `.gitignore` and runs `git push`. Anything else you had staged stays staged. No commit when nothing changed. |
-| `pack [FILE...]` | Checks `FILE` (default `.env`) and encrypts it to `FILE.age`. Adds `FILE` to `.gitignore` if git doesn't ignore it yet. |
-| `unpack [FILE.age...]` | Decrypts back to the file (default `.env.age`), comments included, with mode 0600. Stops if a local file differs, unless you pass `-force`. |
-| `export [FILE.age...]` | Prints `export` lines, for `eval "$(byebye-env export)"`. Writes no file. |
-| `run [FILE.age... --] CMD` | Runs `CMD` with the variables in its environment. On Unix byebye-env replaces itself with the command, so nothing else keeps the values. With the default `.env.age`, the `--` is optional. |
+Run `byebye-env` with no arguments, or `byebye-env FILE` to make `FILE` the suggested answer. The prompts use readline, so Tab completes paths, and `~` and paths dragged into the terminal work.
 
-Several files work in one go and share one passphrase: `byebye-env push .env .env.production`. With `export` and `run`, a later file wins. Flags can come before or after the command; `-version` prints the version.
+To encrypt, give it a plain file. It asks for an output name (default `FILE.enc`) and a passphrase. A new passphrase needs at least 12 characters and a second entry to rule out typos. If the output already exists, the passphrase must open it, so you can't replace it under a different one by accident. If the content hasn't changed, the output is left as it was and git sees no change.
 
-## The passphrase
+To decrypt, give it the encrypted file. It asks for the passphrase, then for an output name. The default is the original file name, which is stored inside the encrypted file, so `vault.bin` comes back as `keys.json`. The file is written with mode 600. If a different file already has that name, it asks before overwriting.
 
-byebye-env reads the passphrase from the terminal with echo off and has no flag, environment variable or pipe that supplies it. That keeps it out of shell history, CI logs and the context of an AI coding agent running commands for you. Without a terminal the tool stops.
+When the encrypted file sits in a git repository and has changes, byebye-env asks `Commit FILE.enc? [y/N]`. Yes commits that one file and nothing else: whatever else you had staged stays staged. It never pushes. If git already tracks the plaintext file, it warns you, because the plaintext is then in the repository's history.
 
-A new passphrase needs at least 12 characters and is typed twice. Four or five random words work well. When you pack again, the passphrase that opens the existing `.age` file is accepted after one entry. A different one has to be typed twice, which catches a typo before it locks you out. Packing an unchanged `.env` leaves the `.age` file as it is, so git sees no change.
+That is all it does with git. It doesn't edit `.gitignore`, push, or touch any other file. Keep the plaintext out of git yourself, for example with a line in `.gitignore`.
 
-## Git safety
+## The format
 
-- `pack` refuses a plaintext file that git already tracks, because its secrets are in the history. Run `git rm --cached FILE`, commit, and rotate those secrets.
-- `pack` and `unpack` add the plaintext file to `.gitignore` when git doesn't ignore it yet.
-- `push` limits its commit to the `.age` files and `.gitignore` with a pathspec, whatever else is staged.
-
-## .env syntax
-
-`pack` parses the file before encrypting it and refuses one that `export` and `run` could not load later. Errors name the line:
-
-```console
-$ byebye-env pack
-byebye-env: .env: line 12: unterminated "-quoted value; nothing written
-```
-
-| You write | You get |
-|---|---|
-| `# comment` | kept in the file, skipped on export |
-| `KEY=value # note` | `value` |
-| `KEY=a#b` | `a#b` (a comment needs a space before `#`) |
-| `export KEY=1` | `1` |
-| `KEY='$literal'` | `$literal`, no escapes |
-| `KEY="a\nb"` | two lines; also `\r \t \" \\ \$` |
-| quoted value over several lines | kept, so PEM keys work |
-
-Names use letters, digits and `_`. A name set twice is an error. There is no `${VAR}` expansion; `pack` notes any value that contains one.
-
-## Claude Code skill
-
-[`skill/SKILL.md`](skill/SKILL.md) teaches Claude Code to prepare a repo and hand you the one command to run, without ever seeing the passphrase or the plaintext:
+The output is exactly what this openssl command produces:
 
 ```sh
-mkdir -p ~/.claude/skills/byebye-env
-curl -fsSL https://raw.githubusercontent.com/tomerfooks/byebye-env/main/skill/SKILL.md -o ~/.claude/skills/byebye-env/SKILL.md
+openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -salt
 ```
 
-## envlock: a script for any single file
-
-`envlock` in this repo is a separate bash script that needs only bash and `openssl`, with no Go and no age. It asks for a file (Tab completes, default `.env`), then for an output name. A plain file is encrypted into a binary (default `FILE.enc`); an encrypted one is decrypted, by default back to its original name. It works on any single file, such as a JSON of keys. It touches nothing else: no git, no `.gitignore`.
+The plaintext it encrypts is one line, `BENV1 <original name>`, followed by your file's exact bytes. That first line is how byebye-env tells a wrong passphrase from a right one and remembers the name. Without the script, plain openssl gets your file back:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/tomerfooks/byebye-env/main/envlock -o ~/.local/bin/envlock && chmod +x ~/.local/bin/envlock
-envlock
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -in keys.json.enc | tail -n +2 > keys.json
 ```
 
-The format is `openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -md sha256` over a first line `BENV1 <name>` and the file's bytes, so plain `openssl enc -d` with those options opens it. A wrong passphrase is caught by that first line, but CBC carries no authentication, so a deliberately edited file is not detected. byebye-env's age files are. New passphrases need 12 characters and a second entry; re-packing must use the passphrase that opens the existing output, and an unchanged file leaves the output as it was.
+Files move freely between OpenSSL 3 on Linux and the LibreSSL that ships with macOS; CI runs the tests on both.
 
-## Security model
+## Security
 
-Everything rests on the passphrase. Anyone who can read the repo can guess passphrases offline, and scrypt (age's default work factor) makes each guess cost about a second of CPU and 256 MiB of memory. A short passphrase still falls; a long random one does not.
+Everything rests on the passphrase. Anyone who has the encrypted file can guess passphrases offline. PBKDF2-SHA256 with 600,000 iterations (the OWASP recommendation) slows each guess, but a GPU still tries many per second. Twelve characters is the minimum the script accepts, not a safe length; four or five random words are.
 
-The `.age` file hides the contents. Its size shows roughly how big the `.env` is.
+The passphrase never appears in a command line, an environment variable or a file. The script reads it from the terminal with echo off and hands it to openssl through a pipe.
 
-Old versions of `.env.age` stay in git history and still open with the passphrase that made them. Changing the passphrase does not retire them; rotating the secrets does.
+`openssl enc` has no authenticated mode. A wrong passphrase is caught by the first-line check, but a deliberate edit to the encrypted file is not detected, and you would decrypt altered bytes. If an attacker can change your files, use a tool with authenticated encryption such as [age](https://age-encryption.org).
 
-Out of scope: a compromised machine, where a keylogger sees the passphrase, and secrets after you load them. `export` leaves values in your shell's environment, `unpack` writes a plaintext file, and `run` is the narrowest of the three.
+While it works, the script keeps decrypted data in a temporary file from `mktemp`, readable only by you, and deletes it on exit.
+
+Old versions of an encrypted file stay in git history and still open with the passphrase that made them. Changing the passphrase does not retire them; rotating the secrets does.
+
+Out of scope: a compromised machine, where a keylogger can see the passphrase, and the plaintext file once it is decrypted.
 
 Report vulnerabilities through [SECURITY.md](SECURITY.md).
 
-## Limits
+## Requirements and limits
 
-- Passphrases only. For public-key recipients, use `age` itself.
-- A `.env` of up to 1 MiB.
-- No merge: two people pushing different `.env.age` versions get a git conflict on a binary file. Unpack both, merge the `.env` by hand, and push again.
+- bash 3.2 or later, and an openssl or LibreSSL with `-pbkdf2`: current macOS and Linux distributions have both. On Windows, use WSL or Git Bash; neither is tested in CI.
+- One file at a time. To encrypt a folder, make a tar of it first.
+- Passphrases only, no public keys.
+
+## Earlier versions
+
+Up to v0.3.0 byebye-env was a Go program that stored `.env` files as age files. Those releases are still on the [releases page](https://github.com/tomerfooks/byebye-env/releases), and their `.env.age` files open with `age -d`. The script does not read them.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). `make test` runs `go vet` and the tests.
+See [CONTRIBUTING.md](CONTRIBUTING.md). `./test/run.sh` runs the tests.
 
 ## License
 

@@ -1,45 +1,37 @@
 # byebye-env
 
-Keeps `.env` files in git, encrypted with a passphrase: `FILE.age` is committed, the plaintext stays local and gitignored. `FILE.age` is a standard age file holding the `.env` byte for byte. One Go binary. The variables come back into the file (`unpack`), the shell (`export`) or one command (`run`). User docs are in `README.md`; contributor rules in `CONTRIBUTING.md`. The site is `docs/index.html`, served by GitHub Pages (main, /docs) at https://byebyeenv.cite.co.il. DNS is a proxied CNAME to `tomerfooks.github.io` in the cite.co.il zone (Cloudflare account wpmasterisrael), so TLS terminates at Cloudflare (zone SSL mode flexible) and GitHub never issues its own certificate. Push to main and Pages redeploys.
+A single bash script, `byebye-env`, that encrypts one file with a passphrase through `openssl enc`, or decrypts it back, and can commit the encrypted file alone. User docs are in `README.md`; contributor rules in `CONTRIBUTING.md`. The site is `docs/index.html`, served by GitHub Pages (main, /docs) at https://byebyeenv.cite.co.il. DNS is a proxied CNAME to `tomerfooks.github.io` in the cite.co.il zone (Cloudflare account wpmasterisrael), so TLS terminates at Cloudflare (zone SSL mode flexible) and GitHub never issues its own certificate. Push to main and Pages redeploys.
 
 ## Files
 
-- `main.go`: prompts, encrypt/open, pack, push, unpack, export, run, CLI.
-- `dotenv.go`: the `.env` parser. `pack` validates with it; `export` and `run` read with it.
-- `main_test.go`: round trip, standard-format check, passphrase rules, pack checks, variables, push into a local bare remote. `dotenv_test.go`: parser cases, errors with line numbers, shell quoting through a real `sh`.
+- `byebye-env`: the script. `version=` must match the release tag.
+- `test/run.sh`: end-to-end tests. `test/drive.exp` runs the script in a pseudo-terminal and answers each prompt in order.
 - `skill/SKILL.md`: the Claude Code skill. Installed locally as a symlink at `~/.claude/skills/byebye-env`.
-- `envlock`: standalone bash + openssl script that encrypts or decrypts any single file, asking for input and output names. Not part of the Go binary; no git steps by design.
-- `Makefile`: `build`, `test`.
-- `.github/workflows/ci.yml`: gofmt, vet, test on Linux, macOS, Windows. `release.yml`: on a `v*` tag, builds six binaries with `SHA256SUMS` and creates the GitHub release.
+- `.github/workflows/ci.yml`: shellcheck, then the tests on Ubuntu (OpenSSL 3) and macOS (bash 3.2, LibreSSL). `release.yml`: on a `v*` tag, checks the version and publishes the script with `SHA256SUMS`.
 - `docs/`: the one-page site (`index.html`, `logo.svg`, `CNAME`).
 
 ## Commands
 
 ```sh
-make test                         # go vet + go test, a few seconds
-go build .
-git tag v0.x.y && git push --tags # release
+./test/run.sh                       # about 20 seconds
+shellcheck byebye-env test/run.sh
+git tag v0.x.y && git push --tags   # release; bump version= first
 ```
 
-CLI: `byebye-env [-force] push|pack [FILE...] | unpack|export [FILE.age...] | run [FILE.age... --] CMD`. Defaults `.env` and `.env.age`. Flags may come before or after the command, except after `run`.
-
-The passphrase prompt opens `/dev/tty` (`CONIN$` on Windows) and fails without a terminal, so a shell tool call cannot run these commands. To try them from an agent, drive a pseudo-terminal with `expect`. Tests replace the `ask` variable.
+The script reads every answer from `/dev/tty`, so a shell tool call cannot run it. From an agent, use `expect test/drive.exp ./byebye-env -- ANSWER...`.
 
 ## How it works
 
-`FILE.age = age(scrypt passphrase, raw .env bytes)`, work factor 18 (`workFactor`; tests set 10). `pack` parses the file first, refuses tracked plaintext, adds it to `.gitignore`, and keeps the old `.age` when the decrypted content is identical, so git sees no change.
-
-`newPassphrase` asks once when the entry opens an existing `FILE.age`; otherwise it requires 12 runes and a second entry. `push` commits with a pathspec of the `.age` files and `.gitignore`, then `git push`.
+Encrypted file = `openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -salt` over `BENV1 <name>\n` plus the file's bytes. A file starting with `Salted__` is treated as encrypted and decrypted; anything else is encrypted. The first line checks the passphrase and stores the default output name. Re-encrypting into an existing output requires its passphrase and keeps it untouched when the content is the same. After encrypting, if the output is in a git work tree and has changes, it offers `git commit -- OUTPUT`.
 
 ## Rules for changes
 
-- `FILE.age` stays readable by `age -d`.
-- No cryptography here; it goes through `filippo.io/age`.
-- No flag, environment variable or pipe that supplies the passphrase.
-- Decrypted data reaches disk only through `unpack`, mode 0600, never over a differing file without `-force`.
-- Dependencies: standard library, `filippo.io/age`, `golang.org/x/term`. Ask before adding another.
-- The parser must accept every file it accepted before. Loosening is fine; tightening breaks people's existing `pack`.
+- Every file an earlier version made must still decrypt (files from before the name was stored have a bare `BENV1` line).
+- The passphrase only from the terminal, to openssl through `-pass fd:3`; never in argv or the environment.
+- Plaintext reaches disk only in the confirmed output (mode 600) and the `mktemp` file removed on exit.
+- git: one commit of the output alone, after a yes; never push, never touch `.gitignore`.
+- bash 3.2 and stock tools only.
 
 ## History
 
-Started as `steel`, a personal password vault (`lionjovani/steel`, private). v0.1.0 of this repo stored one `.env` as a GitHub release asset in its own `BYENV1` format with a password and PIN; it is retracted in `go.mod` and has no read path here. v0.2.0 was briefly a general file and folder packer (tar+zstd in age); v0.3.0 went back to `.env` only. The git steps and the skill come from `tomerfooks/superseal` (private, archived), whose `.env.enc` format byebye-env does not read.
+Started as `steel`, a personal password vault (`lionjovani/steel`, private). v0.1.0 to v0.3.0 were a Go program: v0.1.0 kept one `.env` as a release asset, v0.2.0 was briefly a general packer on age, v0.3.0 stored `.env` files as age files with git steps (ideas from `tomerfooks/superseal`, private, archived). v0.4.0 replaced it all with this script; the script does not read the age files.

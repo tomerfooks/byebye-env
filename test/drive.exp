@@ -1,0 +1,19 @@
+# expect test/drive.exp SCRIPT [ARG] -- ANSWER...
+# Runs SCRIPT in a pseudo-terminal and gives each prompt the next answer, in order.
+set timeout 60
+set i [lsearch -exact $argv --]
+set cmd [lrange $argv 0 [expr {$i - 1}]]
+set ans [lrange $argv [expr {$i + 1}] end]
+log_user 1
+spawn -noecho {*}$cmd
+expect {
+  -re {(\]: |Passphrase: |Again: |\[y/N\] )} {
+    if {[llength $ans] == 0} { puts "\nTEST: unexpected prompt"; exit 98 }
+    send -- "[lindex $ans 0]\r"; set ans [lrange $ans 1 end]; exp_continue
+  }
+  timeout { puts "\nTEST: timeout"; exit 99 }
+  eof
+}
+lassign [wait] pid spawnid oserr code
+if {[llength $ans] > 0} { puts "\nTEST: unused answers: $ans"; exit 97 }
+exit $code
