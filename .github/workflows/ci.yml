@@ -25,3 +25,6 @@ jobs:
       - name: versions
         run: bash --version | head -1; openssl version
       - run: ./test/run.sh
+      - name: tests with the system LibreSSL and bash
+        if: runner.os == 'macOS'
+        run: PATH=/usr/bin:/bin:$PATH sh -c 'openssl version; ./test/run.sh'
