@@ -4,7 +4,6 @@ go 1.26.0
 
 require (
 	filippo.io/age v1.4.0
-	github.com/klauspost/compress v1.21.0
 	golang.org/x/term v0.49.0
 )
 
@@ -14,5 +13,9 @@ require (
 	golang.org/x/sys v0.51.0 // indirect
 )
 
-// v0.1.0 was an earlier design (a vault stored as a GitHub release asset) with a different file format.
-retract v0.1.0
+// v0.1.0 (a vault stored as a GitHub release asset) and v0.2.0 (a general tar+zstd
+// packer) were earlier designs.
+retract (
+	v0.2.0
+	v0.1.0
+)

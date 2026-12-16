@@ -4,8 +4,8 @@ Please report vulnerabilities privately through [GitHub's advisory form](https:/
 
 Useful reports include anything that lets someone:
 
-- make `unpack` write outside the target folder, or over a file without `-force`;
-- run code or exhaust memory through a crafted archive or `.env` file;
+- make `unpack` overwrite a differing file without `-force`, or `push` commit plaintext;
+- run code or exhaust memory through a crafted `.age` or `.env` file;
 - make byebye-env leak the passphrase or decrypted values (to disk, logs, the network or another process) beyond what the README describes;
 - supply the passphrase without a terminal.
 

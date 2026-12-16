@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>byebye-env: a zip with a password, in the age format</title>
-<meta name="description" content="byebye-env packs files and folders into one passphrase-encrypted, compressed archive: a standard age file with a zstd tar inside. A packed .env loads into your shell without touching the disk. One Go binary, MIT.">
+<title>byebye-env: your .env in git, encrypted</title>
+<meta name="description" content="byebye-env keeps .env files in git, encrypted with a passphrase as standard age files. One command commits them; after a clone the variables load into a file, your shell or one command. One Go binary, MIT.">
 <link rel="canonical" href="https://byebyeenv.cite.co.il/">
-<meta property="og:title" content="byebye-env: a zip with a password, in the age format">
-<meta property="og:description" content="Pack files and folders into one encrypted, compressed age archive. Open it with a passphrase, with or without this tool.">
+<meta property="og:title" content="byebye-env: your .env in git, encrypted">
+<meta property="og:description" content="Commit your .env encrypted. Get it back anywhere with a passphrase. One Go binary.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://byebyeenv.cite.co.il/">
 <meta name="twitter:card" content="summary">
@@ -77,6 +77,8 @@ th { font-weight: 600; color: var(--ink-2); font-size: 0.8em; text-transform: up
 .card p { color: var(--ink-2); font-size: 0.95rem; }
 .card pre { margin: 0.8rem 0 0; }
 .two { display: grid; gap: 2rem; grid-template-columns: 1fr 1fr; align-items: start; }
+main ul { padding-left: 1.2rem; margin: 0 0 1.2rem; }
+main li { margin-bottom: 0.4rem; }
 .callout { border: 1px solid var(--line); border-left: 4px solid var(--amber); border-radius: var(--radius); padding: 0.9rem 1.1rem; background: var(--paper-2); margin: 1.5rem 0; }
 .callout p:last-child { margin-bottom: 0; }
 .pill { display: inline-block; font-family: var(--mono); font-size: 0.75rem; padding: 0.15rem 0.55rem; border-radius: 999px; background: var(--go-soft); color: var(--go-deep); margin-bottom: 0.6rem; }
@@ -100,8 +102,8 @@ pre .err { color: var(--code-err); }
   <a href="./" class="brand"><img src="logo.svg" alt="" width="28" height="28">byebye-env</a>
   <nav aria-label="Sections">
     <a href="#use">Use</a>
-    <a href="#format">Format</a>
-    <a href="#env">.env files</a>
+    <a href="#git">Git</a>
+    <a href="#syntax">.env syntax</a>
     <a href="#security">Security</a>
     <a href="#install">Install</a>
     <a href="https://github.com/tomerfooks/byebye-env" class="gh" rel="noopener">GitHub ↗</a>
@@ -112,100 +114,85 @@ pre .err { color: var(--code-err); }
 <section class="hero">
   <div>
     <div class="eyebrow">Open source · Go · MIT</div>
-    <h1>A zip with a password, in the <em>age</em> format.</h1>
-    <p class="lede">byebye-env packs files and folders into one encrypted, compressed archive. It is a standard <a href="https://age-encryption.org">age</a> file with a zstd tar inside, so it opens with this tool or with <code>age</code> and <code>tar</code>.</p>
+    <h1>Your <em>.env</em> in git, encrypted.</h1>
+    <p class="lede">byebye-env commits <code>.env.age</code> and keeps the plaintext in <code>.gitignore</code>. After a clone, one passphrase puts the variables back into the file, your shell, or a single command.</p>
     <div class="btn-row">
       <a class="btn primary" href="#install">Install</a>
       <a class="btn" href="https://github.com/tomerfooks/byebye-env">Read the source</a>
     </div>
   </div>
-  <pre class="term" aria-label="Example session"><code><span class="p">$ </span>byebye-env pack -o site.age public/ nginx.conf
+  <pre class="term" aria-label="Example session"><code><span class="p">$ </span>byebye-env push
 Passphrase:
 Again:
-<span class="ok">packed 214 files (38.2 MiB) into site.age (9.6 MiB)</span>
+<span class="ok">added .env to .gitignore</span>
+<span class="ok">packed .env -> .env.age</span>
+[main 3f2a1c9] Update encrypted env (.env.age)
 
-<span class="c"># later, on another machine</span>
-<span class="p">$ </span>byebye-env unpack site.age
+<span class="c"># on another machine, after git clone</span>
+<span class="p">$ </span><span class="k">eval</span> <span class="s">"$(byebye-env export)"</span>
 Passphrase:
-<span class="ok">unpacked 214 files from site.age</span>
-
-<span class="c"># or without byebye-env</span>
-<span class="p">$ </span>age -d site.age | tar --zstd -x</code></pre>
+<span class="p">$ </span>echo $DATABASE_URL
+postgres://app@db.internal/prod</code></pre>
 </section>
 
 <section class="section">
   <div class="stats">
-    <div class="stat">1 file<small>out, from any number of files and folders in.</small></div>
+    <div class="stat">1 command<small>to check, encrypt, commit and push your <code>.env</code>.</small></div>
     <div class="stat">0 crypto<small>of its own. Encryption is <code>filippo.io/age</code>, the reference implementation.</small></div>
     <div class="stat">256 MiB<small>of scrypt memory and about a second of CPU for every passphrase guess.</small></div>
-    <div class="stat">3 OSes<small>macOS, Linux and Windows, one Go binary each.</small></div>
+    <div class="stat">0 files<small>written by <code>export</code> and <code>run</code>. Only <code>unpack</code> writes one.</small></div>
   </div>
 </section>
 
 <section class="section" id="use">
   <div class="eyebrow">Use</div>
-  <h2>Pack, list, unpack</h2>
-  <p style="max-width:62ch">Name one path and the archive is called after it. Name several and pick the archive's name with <code>-o</code>. Permissions, modification times, symlinks and empty folders are kept. The owner names from your machine are left out.</p>
+  <h2>Push once, get it back three ways</h2>
+  <p style="max-width:62ch"><code>push</code> checks the file, encrypts it to <code>.env.age</code>, commits that and nothing else, and pushes. Run it again after any change. On the other side, pick where the values go.</p>
   <div class="grid">
     <div class="card">
-      <span class="pill">pack</span>
-      <h3>Files and folders in</h3>
-      <p>Compresses with zstd, then encrypts. Packing over an existing archive asks for its passphrase once.</p>
-      <pre><code>byebye-env pack photos/</code></pre>
+      <span class="pill">export</span>
+      <h3>Into this shell</h3>
+      <p>Prints one <code>export</code> line per variable. Nothing touches the disk.</p>
+      <pre><code><span class="k">eval</span> <span class="s">"$(byebye-env export)"</span></code></pre>
     </div>
     <div class="card">
-      <span class="pill">list</span>
-      <h3>Look before you unpack</h3>
-      <p>Prints every name and size. File names are encrypted too, so this needs the passphrase.</p>
-      <pre><code>byebye-env list photos.age</code></pre>
+      <span class="pill">run</span>
+      <h3>Into one command</h3>
+      <p>The variables exist only in that process. On Unix, byebye-env replaces itself with the command.</p>
+      <pre><code>byebye-env run npm start</code></pre>
     </div>
     <div class="card">
       <span class="pill">unpack</span>
-      <h3>Back out again</h3>
-      <p>Into the current folder, or another with <code>-C</code>. Existing files stay unless you pass <code>-force</code>.</p>
-      <pre><code>byebye-env unpack -C ~/restore photos.age</code></pre>
+      <h3>Back to a file</h3>
+      <p>Writes <code>.env</code> byte for byte, comments and blank lines included, with mode 0600.</p>
+      <pre><code>byebye-env unpack</code></pre>
     </div>
   </div>
+  <p style="max-width:62ch;margin-top:1.5rem">Several files share one passphrase: <code>byebye-env push .env .env.production</code>. With <code>export</code> and <code>run</code>, a later file wins.</p>
 </section>
 
-<section class="section narrow" id="format">
-  <div class="eyebrow">Format</div>
-  <h2>Three standard layers</h2>
-  <p>An archive you make today should still open when this tool is gone. Each layer has its own specification and several independent implementations.</p>
-  <pre><code>OUT.age = <span class="k">age</span>( passphrase, <span class="k">zstd</span>( <span class="k">tar</span>( your files ) ) )
-
-<span class="c"># open it with nothing but standard tools</span>
-<span class="p">$ </span>age -d OUT.age | tar --zstd -x</code></pre>
-  <p>It works in the other direction too. byebye-env opens passphrase-protected age files made by hand, whether they hold a zstd tar, a gzip tar, a plain tar or one bare file.</p>
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>Layer</th><th>What byebye-env writes</th></tr></thead>
-      <tbody>
-        <tr><td>age</td><td>v1, scrypt passphrase recipient at work factor 18, ChaCha20-Poly1305 in 64 KiB chunks</td></tr>
-        <tr><td>zstd</td><td>default level</td></tr>
-        <tr><td>tar</td><td>PAX, with user and group cleared</td></tr>
-      </tbody>
-    </table>
-  </div>
+<section class="section narrow" id="git">
+  <div class="eyebrow">Git</div>
+  <h2>Plaintext never reaches a commit</h2>
+  <ul>
+    <li>The plaintext file goes into <code>.gitignore</code> if git doesn't ignore it yet.</li>
+    <li>A plaintext file git already tracks is refused, with the commands to untrack it. Its secrets are in the history, so rotate them.</li>
+    <li><code>push</code> commits only the <code>.age</code> files and <code>.gitignore</code>, whatever else you had staged.</li>
+    <li>An unchanged <code>.env</code> leaves <code>.env.age</code> as it was, so there is no empty commit.</li>
+  </ul>
+  <p>The file is a standard <a href="https://age-encryption.org">age</a> file holding your <code>.env</code> byte for byte. If byebye-env disappears, your secrets don't:</p>
+  <pre><code><span class="p">$ </span>age -d .env.age > .env</code></pre>
 </section>
 
-<section class="section" id="env">
+<section class="section" id="syntax">
   <div class="two">
     <div>
-      <div class="eyebrow">.env files</div>
-      <h2>A packed .env loads without touching the disk</h2>
-      <p>With no arguments, <code>pack</code> turns <code>.env</code> into <code>.env.age</code>, which is safe to commit or send. On the other side you choose where the values go.</p>
-      <pre><code><span class="c"># into this shell</span>
-<span class="p">$ </span><span class="k">eval</span> <span class="s">"$(byebye-env export)"</span>
-
-<span class="c"># into one command</span>
-<span class="p">$ </span>byebye-env run npm start
-
-<span class="c"># back to a file, comments included</span>
-<span class="p">$ </span>byebye-env unpack</code></pre>
-      <p><code>pack</code> parses a <code>.env</code> before encrypting it and refuses a file that would not load later. The error names the line.</p>
+      <div class="eyebrow">.env syntax</div>
+      <h2>Pack refuses a file it can't load later</h2>
+      <p>The same parser checks the file before encryption and reads it in <code>export</code> and <code>run</code>, so a file that packs always loads. Errors name the line.</p>
       <pre><code><span class="p">$ </span>byebye-env pack
 <span class="err">byebye-env: .env: line 12: unterminated "-quoted value; nothing written</span></code></pre>
+      <p>Names use letters, digits and <code>_</code>, so each one is a valid shell variable. A name set twice is an error. There is no <code>${VAR}</code> expansion; <code>pack</code> notes any value that contains one.</p>
     </div>
     <div class="table-wrap">
       <table>
@@ -220,7 +207,6 @@ Passphrase:
           <tr><td>quoted value over several lines</td><td>kept, so PEM keys work</td></tr>
         </tbody>
       </table>
-      <p>Names use letters, digits and <code>_</code>. A name set twice is an error. There is no <code>${VAR}</code> expansion.</p>
     </div>
   </div>
 </section>
@@ -229,11 +215,10 @@ Passphrase:
   <div class="eyebrow">Security</div>
   <h2>The passphrase is typed, never passed</h2>
   <p>byebye-env reads the passphrase from the terminal with echo off. No flag, environment variable or pipe can supply it, which keeps it out of shell history, CI logs and the context of an AI coding agent running commands for you. A new passphrase needs at least 12 characters and is typed twice; four or five random words work well.</p>
-  <p>Anyone holding the archive can guess passphrases offline. scrypt makes each guess cost about a second of CPU and 256 MiB of memory, so a long random passphrase is out of reach and a short one is not. The archive hides file contents, names, sizes and count. Only its total size shows.</p>
-  <h3>Opening a file someone sent you</h3>
-  <p>Unpacking treats the archive as untrusted. Every write goes through Go's <code>os.Root</code>, which refuses paths that leave the target folder through <code>..</code>, an absolute path, or a symlink planted earlier in the same archive. Setuid bits are dropped, and existing files are never replaced without <code>-force</code>.</p>
+  <p>Anyone who can read the repo can guess passphrases offline. scrypt makes each guess cost about a second of CPU and 256 MiB of memory, so a long random passphrase is out of reach and a short one is not.</p>
+  <p>Old versions of <code>.env.age</code> stay in git history and still open with the passphrase that made them. Changing the passphrase does not retire them; rotating the secrets does.</p>
   <div class="callout">
-    <p>Out of scope: a compromised machine, where a keylogger sees the passphrase, and secrets after you load them. <code>export</code> leaves values in your shell's environment, <code>unpack</code> writes plaintext files, and <code>run</code> is the narrowest of the three.</p>
+    <p>Out of scope: a compromised machine, where a keylogger sees the passphrase, and secrets after you load them. <code>export</code> leaves values in your shell's environment, <code>unpack</code> writes a plaintext file, and <code>run</code> is the narrowest of the three.</p>
   </div>
 </section>
 
@@ -241,11 +226,12 @@ Passphrase:
   <div class="eyebrow">Install</div>
   <h2>One command</h2>
   <pre><code><span class="p">$ </span>go install github.com/tomerfooks/byebye-env@latest</code></pre>
-  <p>Or download a binary from the <a href="https://github.com/tomerfooks/byebye-env/releases/latest">latest release</a> and check it against <code>SHA256SUMS</code>.</p>
-  <pre><code><span class="p">$ </span>byebye-env pack                    <span class="c"># .env -> .env.age</span>
-<span class="p">$ </span>byebye-env pack -o backup.age docs/ notes.md
-<span class="p">$ </span>byebye-env list backup.age
-<span class="p">$ </span>byebye-env unpack backup.age</code></pre>
+  <p>Or download a binary for macOS, Linux or Windows from the <a href="https://github.com/tomerfooks/byebye-env/releases/latest">latest release</a> and check it against <code>SHA256SUMS</code>.</p>
+  <h3>Claude Code skill</h3>
+  <p>The repo ships a skill that teaches Claude Code to prepare a repo and hand you the one command to run. It never sees the passphrase or the plaintext.</p>
+  <pre><code><span class="p">$ </span>mkdir -p ~/.claude/skills/byebye-env
+<span class="p">$ </span>curl -fsSL https://raw.githubusercontent.com/tomerfooks/byebye-env/main/skill/SKILL.md \
+    -o ~/.claude/skills/byebye-env/SKILL.md</code></pre>
   <p>The <a href="https://github.com/tomerfooks/byebye-env#readme">README</a> covers every command and flag.</p>
 </section>
 </main>

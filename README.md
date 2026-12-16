@@ -2,7 +2,7 @@
 
 <h1 align="center">byebye-env</h1>
 
-<p align="center">Pack files and folders into one encrypted, compressed archive. Open it anywhere with a passphrase.</p>
+<p align="center">Keep your <code>.env</code> in git, encrypted. Get it back anywhere with a passphrase.</p>
 
 <p align="center">
 <a href="https://github.com/tomerfooks/byebye-env/actions/workflows/ci.yml"><img src="https://github.com/tomerfooks/byebye-env/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -15,30 +15,30 @@
 
 ---
 
-byebye-env is a zip with a password, built from standard parts. `pack` takes a file, several files or whole folders and writes one `.age` file. That file is an [age](https://age-encryption.org) archive with a zstd-compressed tar inside, so it opens with byebye-env or with tools you may already have:
-
-```sh
-age -d backup.age | tar --zstd -x
-```
-
-The encryption comes from `filippo.io/age`, the reference implementation of the age format. byebye-env contains no cryptography of its own. It adds the packing, the compression, a safe unpacker and some help for `.env` files: a packed `.env` can go straight into your shell or into one command without the plaintext touching the disk.
+byebye-env keeps `.env` files in git, encrypted with a passphrase. The plaintext stays on your machine and in `.gitignore`; `.env.age` is committed. After a clone, one command puts the variables back into the file, into your shell, or into a single command.
 
 ```console
-$ byebye-env pack
+$ byebye-env push
 Passphrase:
 Again:
-packed 1 file (412 B) into .env.age (601 B)
+added .env to .gitignore
+packed .env -> .env.age
+[main 3f2a1c9] Update encrypted env (.env.age)
 
-$ byebye-env pack -o site.age public/ nginx.conf
-Passphrase:
-Again:
-packed 214 files (38.2 MiB) into site.age (9.6 MiB)
-
-$ eval "$(byebye-env export)"      # on another machine
+$ git clone git@github.com:you/app.git && cd app     # on another machine
+$ eval "$(byebye-env export)"
 Passphrase:
 $ echo $DATABASE_URL
 postgres://app@db.internal/prod
 ```
+
+`.env.age` is a standard [age](https://age-encryption.org) file holding your `.env` byte for byte, so it also opens without this tool:
+
+```sh
+age -d .env.age > .env
+```
+
+Encryption comes from `filippo.io/age`, the reference implementation. byebye-env has no cryptography of its own; it adds the `.env` checks, the git steps and the ways to load the values.
 
 ## Install
 
@@ -52,40 +52,34 @@ Or download a binary for macOS, Linux or Windows from the [latest release](https
 
 | Command | What it does |
 |---|---|
-| `pack [-o OUT.age] [PATH...]` | Encrypts and compresses files and folders. With no path it packs `.env` into `.env.age`. One path gets `NAME.age`; several paths need `-o`. |
-| `unpack [-C DIR] [-force] [ARCHIVE.age]` | Decrypts into the current folder, or into `DIR`. Default archive: `.env.age`. Existing files are left alone unless you pass `-force`. |
-| `list [ARCHIVE.age]` | Shows the names and sizes inside an archive. |
-| `export [ARCHIVE.age...]` | Prints a packed `.env` as `export` lines, for `eval "$(byebye-env export)"`. Writes no file. |
-| `run [ARCHIVE.age... --] CMD` | Runs `CMD` with a packed `.env` in its environment. On Unix byebye-env replaces itself with the command, so nothing else keeps the values. |
+| `push [FILE...]` | Runs `pack`, then commits only the `.age` files and `.gitignore` and runs `git push`. Anything else you had staged stays staged. No commit when nothing changed. |
+| `pack [FILE...]` | Checks `FILE` (default `.env`) and encrypts it to `FILE.age`. Adds `FILE` to `.gitignore` if git doesn't ignore it yet. |
+| `unpack [FILE.age...]` | Decrypts back to the file (default `.env.age`), comments included, with mode 0600. Stops if a local file differs, unless you pass `-force`. |
+| `export [FILE.age...]` | Prints `export` lines, for `eval "$(byebye-env export)"`. Writes no file. |
+| `run [FILE.age... --] CMD` | Runs `CMD` with the variables in its environment. On Unix byebye-env replaces itself with the command, so nothing else keeps the values. With the default `.env.age`, the `--` is optional. |
 
-Flags can come before or after the command. `-version` prints the version.
-
-With `export` and `run` you can name several archives, such as `.env.age .env.local.age`; they share one passphrase and a later one wins.
+Several files work in one go and share one passphrase: `byebye-env push .env .env.production`. With `export` and `run`, a later file wins. Flags can come before or after the command; `-version` prints the version.
 
 ## The passphrase
 
-byebye-env reads the passphrase from the terminal with echo off and has no flag, environment variable or pipe that supplies it. That keeps it out of shell history, CI logs and the context of an AI coding agent that runs commands for you. Without a terminal the tool stops.
+byebye-env reads the passphrase from the terminal with echo off and has no flag, environment variable or pipe that supplies it. That keeps it out of shell history, CI logs and the context of an AI coding agent running commands for you. Without a terminal the tool stops.
 
-A new passphrase needs at least 12 characters and is typed twice. Four or five random words work well. When you pack over an existing archive, the passphrase that opens the old one is accepted after one entry. A different passphrase has to be typed twice, which catches a typo before it locks you out.
+A new passphrase needs at least 12 characters and is typed twice. Four or five random words work well. When you pack again, the passphrase that opens the existing `.age` file is accepted after one entry. A different one has to be typed twice, which catches a typo before it locks you out. Packing an unchanged `.env` leaves the `.age` file as it is, so git sees no change.
 
-## What gets packed
+## Git safety
 
-Regular files, folders (including empty ones) and symlinks, with their permissions and modification times. Sockets, devices and other special files are skipped with a note. Owner names and IDs from your machine are left out of the archive.
+- `pack` refuses a plaintext file that git already tracks, because its secrets are in the history. Run `git rm --cached FILE`, commit, and rotate those secrets.
+- `pack` and `unpack` add the plaintext file to `.gitignore` when git doesn't ignore it yet.
+- `push` limits its commit to the `.age` files and `.gitignore` with a pathspec, whatever else is staged.
 
-Each path you name is stored under its last element: `pack ../shared/certs` unpacks as `certs/`. Two paths with the same last element are refused.
+## .env syntax
 
-Inside a git repository, `pack` tells you when a path you are packing is tracked or missing from `.gitignore`. It does not change either file.
-
-## .env files
-
-When you pack a single file whose name starts with `.env` or ends in `.env`, byebye-env parses it first and refuses a file it could not load later. Errors name the line:
+`pack` parses the file before encrypting it and refuses one that `export` and `run` could not load later. Errors name the line:
 
 ```console
 $ byebye-env pack
 byebye-env: .env: line 12: unterminated "-quoted value; nothing written
 ```
-
-The file is stored byte for byte, so `unpack` gives back every comment and blank line. `export` and `run` read it with the same parser:
 
 | You write | You get |
 |---|---|
@@ -99,36 +93,32 @@ The file is stored byte for byte, so `unpack` gives back every comment and blank
 
 Names use letters, digits and `_`. A name set twice is an error. There is no `${VAR}` expansion; `pack` notes any value that contains one.
 
-## Format
+## Claude Code skill
 
+[`skill/SKILL.md`](skill/SKILL.md) teaches Claude Code to prepare a repo and hand you the one command to run, without ever seeing the passphrase or the plaintext:
+
+```sh
+mkdir -p ~/.claude/skills/byebye-env
+curl -fsSL https://raw.githubusercontent.com/tomerfooks/byebye-env/main/skill/SKILL.md -o ~/.claude/skills/byebye-env/SKILL.md
 ```
-OUT.age = age( passphrase, zstd( tar( your files ) ) )
-```
-
-- age v1 with a passphrase (scrypt) recipient at work factor 18, age's default. The payload is ChaCha20-Poly1305 in 64 KiB chunks.
-- zstd at the default level.
-- tar in PAX format.
-
-`unpack`, `list`, `export` and `run` also open passphrase-protected age files made by hand: a gzip tar, an uncompressed tar, or one bare file. A bare file unpacks under the archive's name without `.age`.
 
 ## Security model
 
-Everything rests on the passphrase. Anyone who holds the archive can guess passphrases offline, and scrypt makes each guess cost about a second of CPU and 256 MiB of memory. A short or common passphrase still falls; a long random one does not.
+Everything rests on the passphrase. Anyone who can read the repo can guess passphrases offline, and scrypt (age's default work factor) makes each guess cost about a second of CPU and 256 MiB of memory. A short passphrase still falls; a long random one does not.
 
-The archive hides file contents, names, sizes and count. Its total size is visible.
+The `.age` file hides the contents. Its size shows roughly how big the `.env` is.
 
-Unpacking treats the archive as untrusted, because you may be opening a file someone sent you. Every write goes through Go's `os.Root`, which refuses paths that leave the target folder, whether through `..`, an absolute path or a symlink planted earlier in the same archive. Setuid bits are dropped.
+Old versions of `.env.age` stay in git history and still open with the passphrase that made them. Changing the passphrase does not retire them; rotating the secrets does.
 
-Out of scope: a compromised machine, where a keylogger sees the passphrase, and secrets after you load them. `export` leaves values in your shell's environment, `unpack` writes plaintext files, and `run` is the narrowest of the three.
+Out of scope: a compromised machine, where a keylogger sees the passphrase, and secrets after you load them. `export` leaves values in your shell's environment, `unpack` writes a plaintext file, and `run` is the narrowest of the three.
 
 Report vulnerabilities through [SECURITY.md](SECURITY.md).
 
 ## Limits
 
-- Passphrases only. For public keys, use `age` itself.
-- No incremental update: `pack` rewrites the whole archive.
-- `export` and `run` read one `.env` of up to 1 MiB per archive.
-- Extended attributes, ACLs and hard links are not kept.
+- Passphrases only. For public-key recipients, use `age` itself.
+- A `.env` of up to 1 MiB.
+- No merge: two people pushing different `.env.age` versions get a git conflict on a binary file. Unpack both, merge the `.env` by hand, and push again.
 
 ## Contributing
 
