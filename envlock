@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# byebye-env: encrypt one file with a passphrase, or decrypt it back. Needs bash and openssl.
+# envlock: encrypt one file with a passphrase, or decrypt it back. Needs bash and openssl.
 # Asks for a file (Tab completes). A plain file is encrypted into a binary file you name (default FILE.enc),
 # then offers to commit that file alone. An encrypted file is decrypted into a file you name.
-# https://github.com/tomerfooks/byebye-env  MIT license
+# https://github.com/tomerfooks/envlock  MIT license
 set -euo pipefail; umask 077
-version=0.4.0
-die(){ echo "byebye-env: $*" >&2; exit 1; }
+version=0.5.0
+die(){ echo "envlock: $*" >&2; exit 1; }
 case ${1:-} in
-  -h|--help) sed -n '2,4s/^# //p' "$0"; echo "usage: byebye-env [FILE]"; exit ;;
-  -v|--version) echo "byebye-env $version"; exit ;;
+  -h|--help) sed -n '2,4s/^# //p' "$0"; echo "usage: envlock [FILE]"; exit ;;
+  -v|--version) echo "envlock $version"; exit ;;
 esac
 command -v openssl >/dev/null || die "openssl not found"
 # no -r: a path dragged into the terminal arrives with backslash-escaped spaces
@@ -48,7 +48,7 @@ ask Output "$in.enc"; out=$r; pass   # encrypt
 if locked "$out"; then
   open "$out"
   if same "$in"; then echo "$in unchanged, $out kept"; commit; exit; fi
-elif [ -e "$out" ]; then die "$out exists and is not a byebye-env file"
+elif [ -e "$out" ]; then die "$out exists and is not an envlock file"
 else
   [ ${#p} -ge 12 ] || die "passphrase needs at least 12 characters"
   read -rsp "Again: " q </dev/tty; echo >&2; [ "$p" = "$q" ] || die "passphrases differ"

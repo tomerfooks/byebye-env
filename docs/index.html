@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>byebye-env: encrypt your .env with one small script</title>
-<meta name="description" content="byebye-env is a short bash script that encrypts a .env, a JSON of keys or any single file with a passphrase through openssl, and decrypts it back. It can commit the encrypted file alone. MIT.">
-<link rel="canonical" href="https://byebyeenv.cite.co.il/">
-<meta property="og:title" content="byebye-env: encrypt your .env with one small script">
+<title>envlock: encrypt your .env with one small script</title>
+<meta name="description" content="envlock is a short bash script that encrypts a .env, a JSON of keys or any single file with a passphrase through openssl, and decrypts it back. It can commit the encrypted file alone. MIT.">
+<link rel="canonical" href="https://envlock.cite.co.il/">
+<meta property="og:title" content="envlock: encrypt your .env with one small script">
 <meta property="og:description" content="Encrypt any single file with a passphrase. About 60 lines of bash on top of openssl.">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://byebyeenv.cite.co.il/">
+<meta property="og:url" content="https://envlock.cite.co.il/">
 <meta name="twitter:card" content="summary">
 <meta name="theme-color" content="#0F1115">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:ital,wght@0,600;1,600&display=swap" rel="stylesheet">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"byebye-env","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux","license":"https://opensource.org/licenses/MIT","url":"https://byebyeenv.cite.co.il/","codeRepository":"https://github.com/tomerfooks/byebye-env","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Tomer Fooks","url":"https://github.com/tomerfooks"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"envlock","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux","license":"https://opensource.org/licenses/MIT","url":"https://envlock.cite.co.il/","codeRepository":"https://github.com/tomerfooks/envlock","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Tomer Fooks","url":"https://github.com/tomerfooks"}}
 </script>
 <style>
 :root {
@@ -99,14 +99,14 @@ pre .err { color: var(--code-err); }
 </head>
 <body>
 <header class="top">
-  <a href="./" class="brand"><img src="logo.svg" alt="" width="28" height="28">byebye-env</a>
+  <a href="./" class="brand"><img src="logo.svg" alt="" width="28" height="28">envlock</a>
   <nav aria-label="Sections">
     <a href="#use">Use</a>
     <a href="#git">Git</a>
     <a href="#format">Format</a>
     <a href="#security">Security</a>
     <a href="#install">Install</a>
-    <a href="https://github.com/tomerfooks/byebye-env" class="gh" rel="noopener">GitHub ↗</a>
+    <a href="https://github.com/tomerfooks/envlock" class="gh" rel="noopener">GitHub ↗</a>
   </nav>
 </header>
 
@@ -115,13 +115,13 @@ pre .err { color: var(--code-err); }
   <div>
     <div class="eyebrow">Open source · bash + openssl · MIT</div>
     <h1>Encrypt your <em>.env</em> with one small script.</h1>
-    <p class="lede">byebye-env turns a <code>.env</code>, a JSON of keys or any single file into a passphrase-encrypted binary, and back. It is about 60 lines of bash you can read before you run it, and it needs nothing beyond <code>openssl</code>.</p>
+    <p class="lede">envlock turns a <code>.env</code>, a JSON of keys or any single file into a passphrase-encrypted binary, and back. It is about 60 lines of bash you can read before you run it, and it needs nothing beyond <code>openssl</code>.</p>
     <div class="btn-row">
       <a class="btn primary" href="#install">Install</a>
-      <a class="btn" href="https://github.com/tomerfooks/byebye-env/blob/main/byebye-env">Read the script</a>
+      <a class="btn" href="https://github.com/tomerfooks/envlock/blob/main/envlock">Read the script</a>
     </div>
   </div>
-  <pre class="term" aria-label="Example session"><code><span class="p">$ </span>byebye-env
+  <pre class="term" aria-label="Example session"><code><span class="p">$ </span>envlock
 File [.env]: ../DevOps/keys.json
 Output [../DevOps/keys.json.enc]:
 Passphrase:
@@ -131,7 +131,7 @@ Commit ../DevOps/keys.json.enc? [y/N] y
 <span class="ok">committed ../DevOps/keys.json.enc (not pushed)</span>
 
 <span class="c"># later, or on another machine</span>
-<span class="p">$ </span>byebye-env ../DevOps/keys.json.enc
+<span class="p">$ </span>envlock ../DevOps/keys.json.enc
 File [../DevOps/keys.json.enc]:
 Passphrase:
 Output [../DevOps/keys.json]:
@@ -150,25 +150,25 @@ Output [../DevOps/keys.json]:
 <section class="section" id="use">
   <div class="eyebrow">Use</div>
   <h2>It asks, you answer</h2>
-  <p style="max-width:62ch">Run <code>byebye-env</code> and it asks which file. Tab completes paths. It works out the direction from the file itself: an encrypted file starts with openssl's <code>Salted__</code> header, and anything else is plain.</p>
+  <p style="max-width:62ch">Run <code>envlock</code> and it asks which file. Tab completes paths. It works out the direction from the file itself: an encrypted file starts with openssl's <code>Salted__</code> header, and anything else is plain.</p>
   <div class="grid">
     <div class="card">
       <span class="pill">encrypt</span>
       <h3>A plain file</h3>
       <p>Asks for an output name, default <code>FILE.enc</code>, and a passphrase: at least 12 characters, typed twice. Re-encrypting needs the passphrase that opens the existing output, and an unchanged file leaves it alone.</p>
-      <pre><code><span class="p">$ </span>byebye-env keys.json</code></pre>
+      <pre><code><span class="p">$ </span>envlock keys.json</code></pre>
     </div>
     <div class="card">
       <span class="pill">decrypt</span>
       <h3>An encrypted file</h3>
       <p>Asks for the passphrase, then the output name. The original name is stored inside, so <code>vault.bin</code> comes back as <code>keys.json</code>. Written with mode 600; a differing file is overwritten only after a yes.</p>
-      <pre><code><span class="p">$ </span>byebye-env vault.bin</code></pre>
+      <pre><code><span class="p">$ </span>envlock vault.bin</code></pre>
     </div>
     <div class="card">
       <span class="pill">any file</span>
       <h3>Not only .env</h3>
       <p>JSON, PEM keys, certificates, binary data: the bytes come back exactly. One file at a time; tar a folder first.</p>
-      <pre><code><span class="p">$ </span>byebye-env ~/certs/server.key</code></pre>
+      <pre><code><span class="p">$ </span>envlock ~/certs/server.key</code></pre>
     </div>
   </div>
 </section>
@@ -176,7 +176,7 @@ Output [../DevOps/keys.json]:
 <section class="section narrow" id="git">
   <div class="eyebrow">Git</div>
   <h2>One question, one file</h2>
-  <p>When the encrypted file sits in a git repository and has changes, byebye-env asks <code>Commit FILE.enc? [y/N]</code>. Yes commits that file alone. Anything else you had staged stays staged, and nothing is pushed.</p>
+  <p>When the encrypted file sits in a git repository and has changes, envlock asks <code>Commit FILE.enc? [y/N]</code>. Yes commits that file alone. Anything else you had staged stays staged, and nothing is pushed.</p>
   <ul>
     <li>If git already tracks the plaintext file, you get a warning: its contents are in the history, so rotate those secrets.</li>
     <li>It never edits <code>.gitignore</code>. Add the plaintext file there yourself.</li>
@@ -187,7 +187,7 @@ Output [../DevOps/keys.json]:
 <section class="section narrow" id="format">
   <div class="eyebrow">Format</div>
   <h2>Plain openssl, no lock-in</h2>
-  <p>The encrypted file is exactly what <code>openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -salt</code> produces. Inside is one line, <code>BENV1 &lt;original name&gt;</code>, then your file's bytes. If byebye-env disappears, openssl still opens it:</p>
+  <p>The encrypted file is exactly what <code>openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -salt</code> produces. Inside is one line, <code>BENV1 &lt;original name&gt;</code>, then your file's bytes. If envlock disappears, openssl still opens it:</p>
   <pre><code><span class="p">$ </span>openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 \
     -in keys.json.enc | tail -n +2 > keys.json</code></pre>
   <p>Files move between OpenSSL 3 on Linux and the LibreSSL that ships with macOS. CI runs every test on both, including stock macOS bash 3.2.</p>
@@ -207,25 +207,25 @@ Output [../DevOps/keys.json]:
 <section class="section narrow" id="install">
   <div class="eyebrow">Install</div>
   <h2>Download one file</h2>
-  <pre><code><span class="p">$ </span>curl -fsSL https://github.com/tomerfooks/byebye-env/releases/latest/download/byebye-env \
-    -o ~/.local/bin/byebye-env
-<span class="p">$ </span>chmod +x ~/.local/bin/byebye-env</code></pre>
-  <p>Any folder on your <code>PATH</code> works. Check it against <code>SHA256SUMS</code> in the <a href="https://github.com/tomerfooks/byebye-env/releases/latest">latest release</a>, or read it first: it is short. On Windows, use WSL or Git Bash.</p>
+  <pre><code><span class="p">$ </span>curl -fsSL https://github.com/tomerfooks/envlock/releases/latest/download/envlock \
+    -o ~/.local/bin/envlock
+<span class="p">$ </span>chmod +x ~/.local/bin/envlock</code></pre>
+  <p>Any folder on your <code>PATH</code> works. Check it against <code>SHA256SUMS</code> in the <a href="https://github.com/tomerfooks/envlock/releases/latest">latest release</a>, or read it first: it is short. On Windows, use WSL or Git Bash.</p>
   <h3>Claude Code skill</h3>
   <p>The repo ships a skill that teaches Claude Code to prepare a repo and hand you the command to run. It never sees the passphrase or the plaintext.</p>
-  <pre><code><span class="p">$ </span>mkdir -p ~/.claude/skills/byebye-env
-<span class="p">$ </span>curl -fsSL https://raw.githubusercontent.com/tomerfooks/byebye-env/main/skill/SKILL.md \
-    -o ~/.claude/skills/byebye-env/SKILL.md</code></pre>
-  <p>Up to v0.3.0 byebye-env was a Go program that wrote age files; those releases are still on the <a href="https://github.com/tomerfooks/byebye-env/releases">releases page</a>, and their files open with <code>age -d</code>.</p>
+  <pre><code><span class="p">$ </span>mkdir -p ~/.claude/skills/envlock
+<span class="p">$ </span>curl -fsSL https://raw.githubusercontent.com/tomerfooks/envlock/main/skill/SKILL.md \
+    -o ~/.claude/skills/envlock/SKILL.md</code></pre>
+  <p>This project was called byebye-env until v0.4.0, and up to v0.3.0 it was a Go program that wrote age files; those releases are still on the <a href="https://github.com/tomerfooks/envlock/releases">releases page</a>, and their files open with <code>age -d</code>.</p>
 </section>
 </main>
 
 <footer class="foot">
-  <div><strong>byebye-env</strong> · MIT © <a href="https://github.com/tomerfooks">Tomer Fooks</a></div>
+  <div><strong>envlock</strong> · MIT © <a href="https://github.com/tomerfooks">Tomer Fooks</a></div>
   <div>
-    <a href="https://github.com/tomerfooks/byebye-env">Source</a>
-    <a href="https://github.com/tomerfooks/byebye-env/releases">Releases</a>
-    <a href="https://github.com/tomerfooks/byebye-env/issues">Issues</a>
+    <a href="https://github.com/tomerfooks/envlock">Source</a>
+    <a href="https://github.com/tomerfooks/envlock/releases">Releases</a>
+    <a href="https://github.com/tomerfooks/envlock/issues">Issues</a>
   </div>
 </footer>
 </body>

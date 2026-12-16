@@ -5,9 +5,9 @@ Issues and pull requests are both welcome. For anything bigger than a bug fix, o
 ## Setup
 
 ```sh
-git clone https://github.com/tomerfooks/byebye-env && cd byebye-env
+git clone https://github.com/tomerfooks/envlock && cd envlock
 ./test/run.sh          # about 20 seconds; needs bash, openssl, git and expect
-shellcheck byebye-env test/run.sh
+shellcheck envlock test/run.sh
 ```
 
 The tests run the real script in a pseudo-terminal through `expect` (`test/drive.exp`), answering each prompt in turn. CI runs them on Ubuntu (OpenSSL 3) and macOS (stock bash 3.2 and LibreSSL).

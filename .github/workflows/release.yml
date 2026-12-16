@@ -13,8 +13,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: check the version in the script matches the tag
-        run: grep -qx "version=${GITHUB_REF_NAME#v}" byebye-env
-      - run: sha256sum byebye-env > SHA256SUMS
-      - run: gh release create "$GITHUB_REF_NAME" byebye-env SHA256SUMS --generate-notes --title "$GITHUB_REF_NAME"
+        run: grep -qx "version=${GITHUB_REF_NAME#v}" envlock
+      - run: sha256sum envlock > SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" envlock SHA256SUMS --generate-notes --title "$GITHUB_REF_NAME"
         env:
           GH_TOKEN: ${{ github.token }}

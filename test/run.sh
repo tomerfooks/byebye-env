@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end tests: drives the real prompts through expect. Needs bash, openssl, git and expect.
 set -uo pipefail
-root=$(cd "$(dirname "$0")/.." && pwd); bin=$root/byebye-env; drive=$root/test/drive.exp
+root=$(cd "$(dirname "$0")/.." && pwd); bin=$root/envlock; drive=$root/test/drive.exp
 P="correct horse battery"; fails=0
 w=$(mktemp -d); trap 'rm -rf "$w"' EXIT; cd "$w" || exit 1
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
@@ -41,8 +41,8 @@ echo changed > keys.json
 run -- vault.bin "$P" "" n;                      check "declining overwrite keeps the file" grep -qx changed keys.json
 run -- vault.bin "$P" "" y;                      check "accepting overwrite restores it" cmp -s keys.json keys.orig
 printf 'not encrypted' > plain.txt
-run -- .env plain.txt "$P";                      check "refuses to overwrite a non-byebye-env file" has "not a byebye-env file"
-check "help works" sh -c "'$bin' --help | grep -q 'usage: byebye-env'"
+run -- .env plain.txt "$P";                      check "refuses to overwrite a non-envlock file" has "not an envlock file"
+check "help works" sh -c "'$bin' --help | grep -q 'usage: envlock'"
 
 # git: commit offers the encrypted file alone, never pushes
 git init -q --bare remote.git; git clone -q remote.git repo 2>/dev/null; cd repo || exit 1

@@ -1,12 +1,12 @@
-# byebye-env
+# envlock
 
-A single bash script, `byebye-env`, that encrypts one file with a passphrase through `openssl enc`, or decrypts it back, and can commit the encrypted file alone. User docs are in `README.md`; contributor rules in `CONTRIBUTING.md`. The site is `docs/index.html`, served by GitHub Pages (main, /docs) at https://byebyeenv.cite.co.il. DNS is a proxied CNAME to `tomerfooks.github.io` in the cite.co.il zone (Cloudflare account wpmasterisrael), so TLS terminates at Cloudflare (zone SSL mode flexible) and GitHub never issues its own certificate. Push to main and Pages redeploys.
+A single bash script, `envlock`, that encrypts one file with a passphrase through `openssl enc`, or decrypts it back, and can commit the encrypted file alone. User docs are in `README.md`; contributor rules in `CONTRIBUTING.md`. The site is `docs/index.html`, served by GitHub Pages (main, /docs) at https://envlock.cite.co.il. DNS is a proxied CNAME to `tomerfooks.github.io` in the cite.co.il zone (Cloudflare account wpmasterisrael), so TLS terminates at Cloudflare (zone SSL mode flexible) and GitHub never issues its own certificate. Push to main and Pages redeploys.
 
 ## Files
 
-- `byebye-env`: the script. `version=` must match the release tag.
+- `envlock`: the script. `version=` must match the release tag.
 - `test/run.sh`: end-to-end tests. `test/drive.exp` runs the script in a pseudo-terminal and answers each prompt in order.
-- `skill/SKILL.md`: the Claude Code skill. Installed locally as a symlink at `~/.claude/skills/byebye-env`.
+- `skill/SKILL.md`: the Claude Code skill. Installed locally as a symlink at `~/.claude/skills/envlock`.
 - `.github/workflows/ci.yml`: shellcheck, then the tests on Ubuntu (OpenSSL 3) and macOS (bash 3.2, LibreSSL). `release.yml`: on a `v*` tag, checks the version and publishes the script with `SHA256SUMS`.
 - `docs/`: the one-page site (`index.html`, `logo.svg`, `CNAME`).
 
@@ -14,11 +14,11 @@ A single bash script, `byebye-env`, that encrypts one file with a passphrase thr
 
 ```sh
 ./test/run.sh                       # about 20 seconds
-shellcheck byebye-env test/run.sh
+shellcheck envlock test/run.sh
 git tag v0.x.y && git push --tags   # release; bump version= first
 ```
 
-The script reads every answer from `/dev/tty`, so a shell tool call cannot run it. From an agent, use `expect test/drive.exp ./byebye-env -- ANSWER...`.
+The script reads every answer from `/dev/tty`, so a shell tool call cannot run it. From an agent, use `expect test/drive.exp ./envlock -- ANSWER...`.
 
 ## How it works
 
@@ -34,4 +34,4 @@ Encrypted file = `openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -salt
 
 ## History
 
-Started as `steel`, a personal password vault (`lionjovani/steel`, private). v0.1.0 to v0.3.0 were a Go program: v0.1.0 kept one `.env` as a release asset, v0.2.0 was briefly a general packer on age, v0.3.0 stored `.env` files as age files with git steps (ideas from `tomerfooks/superseal`, private, archived). v0.4.0 replaced it all with this script; the script does not read the age files.
+Started as `steel`, a personal password vault (`lionjovani/steel`, private). v0.1.0 to v0.3.0 were a Go program: v0.1.0 kept one `.env` as a release asset, v0.2.0 was briefly a general packer on age, v0.3.0 stored `.env` files as age files with git steps (ideas from `tomerfooks/superseal`, private, archived). v0.4.0 replaced it all with this script; the script does not read the age files. v0.5.0 renamed the project from byebye-env to envlock (repo `tomerfooks/byebye-env` became `tomerfooks/envlock`, GitHub redirects the old URLs; byebyeenv.cite.co.il redirects to envlock.cite.co.il through a Cloudflare redirect rule).
