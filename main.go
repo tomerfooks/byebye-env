@@ -1,295 +1,608 @@
-// byebye-env keeps a .env file encrypted in public and gives it back to
-// whoever knows the password and PIN. The encrypted vault is a GitHub release
-// asset, and a snapshot of it can be embedded at build time. All security
-// comes from the password and PIN, none from hiding this code.
+// byebye-env packs files and folders into one passphrase-encrypted,
+// compressed archive, and unpacks it again. The archive is a standard age
+// file (https://age-encryption.org) holding a zstd-compressed tar, so it also
+// opens without this tool:
+//
+//	age -d backup.age | tar --zstd -x
+//
+// A packed .env can be loaded straight into a shell or a command, without
+// writing the plaintext back to disk.
+//
+// The passphrase is read only from the terminal with echo off, never from
+// arguments, the environment or a pipe, so it cannot end up in shell
+// history, CI logs or an AI agent's context.
 package main
 
 import (
+	"archive/tar"
 	"bufio"
-	"cmp"
-	"crypto/rand"
-	"embed"
-	"encoding/binary"
+	"bytes"
+	"compress/gzip"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"net/http"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
+	"path"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
-	"strconv"
+	"slices"
 	"strings"
 	"syscall"
-	"time"
 	"unicode/utf8"
 
-	"golang.org/x/crypto/argon2"
-	"golang.org/x/crypto/chacha20poly1305"
+	"filippo.io/age"
+	"github.com/klauspost/compress/zstd"
 	"golang.org/x/term"
 )
 
-//go:embed snapshot
-var snapshotFS embed.FS
+// Set at build time with -ldflags "-X main.version=v1.2.3".
+var version string
 
-// embedded is the vault as it was at build time (make build REPO=...), or nil.
-var embedded, _ = snapshotFS.ReadFile("snapshot/vault.bin")
-
-// Set at build time: -ldflags "-X main.repo=owner/name -X main.version=v1.2.3".
-var repo, version string
-
-var vaultURL = func() string {
-	return "https://github.com/" + repo + "/releases/download/vault/vault.bin"
-}
-
-// Layout: magic(6) | counter(8) | salt(16) | nonce(24) | ciphertext.
-// magic+counter are authenticated as AAD, so the counter can be compared
-// without decrypting and cannot be forged.
-// Plaintext: length(4) | the .env file byte for byte | zero padding.
 const (
-	magic       = "BYENV1"
-	aadLen      = len(magic) + 8
-	hdrLen      = aadLen + 16 + 24
-	maxEnv      = 1 << 20
-	padTo       = 16 << 10 // pad to a multiple of this to hide the file's size
-	minPassword = 12
+	minPass = 12
+	maxEnv  = 1 << 20 // export and run refuse a larger .env
 )
 
-func deriveKey(pw, pin string, salt []byte) []byte {
-	// 512 MiB, 3 passes. The PIN goes inside Argon2 so every PIN guess costs a full run.
-	return argon2.IDKey([]byte(pw+"\x00"+pin), salt, 3, 512<<10, 4, 32)
-}
+// workFactor is the scrypt cost (log2 N) for new archives. 18 is age's own
+// default, about a second per guess. Tests lower it.
+var workFactor = 18
 
-func counter(blob []byte) uint64 { return binary.BigEndian.Uint64(blob[len(magic):aadLen]) }
-
-func valid(blob []byte) bool { return len(blob) > hdrLen && string(blob[:len(magic)]) == magic }
-
-func seal(pw, pin string, n uint64, env []byte) []byte {
-	out := binary.BigEndian.AppendUint64([]byte(magic), n)
-	rnd := make([]byte, 16+24) // fresh salt and nonce on every save
-	rand.Read(rnd)
-	out = append(out, rnd...)
-	plain := binary.BigEndian.AppendUint32(nil, uint32(len(env)))
-	plain = append(plain, env...)
-	plain = append(plain, make([]byte, padTo-len(plain)%padTo)...)
-	aead, _ := chacha20poly1305.NewX(deriveKey(pw, pin, rnd[:16]))
-	return aead.Seal(out, rnd[16:], plain, out[:aadLen])
-}
-
-func open(blob []byte, pw, pin string) ([]byte, error) {
-	if !valid(blob) {
-		return nil, errors.New("not a vault")
+// ask reads one line from the terminal with echo off. It opens the terminal
+// itself, so eval "$(byebye-env export)" still prompts and a pipe can't answer.
+var ask = func(prompt string) (string, error) {
+	name := "/dev/tty"
+	if runtime.GOOS == "windows" {
+		name = "CONIN$"
 	}
-	aead, _ := chacha20poly1305.NewX(deriveKey(pw, pin, blob[aadLen:aadLen+16]))
-	plain, err := aead.Open(nil, blob[aadLen+16:hdrLen], blob[hdrLen:], blob[:aadLen])
-	if err != nil {
-		return nil, errors.New("wrong password or code")
+	tty, err := os.OpenFile(name, os.O_RDWR, 0)
+	if err != nil || !term.IsTerminal(int(tty.Fd())) {
+		return "", errors.New("no terminal: run byebye-env yourself in a terminal, it takes the passphrase no other way")
 	}
-	if n := binary.BigEndian.Uint32(plain); int(n) <= len(plain)-4 {
-		return plain[4 : 4+n], nil
-	}
-	return nil, errors.New("corrupt vault")
+	defer tty.Close()
+	fmt.Fprint(os.Stderr, prompt)
+	b, err := term.ReadPassword(int(tty.Fd()))
+	fmt.Fprintln(os.Stderr)
+	return string(b), err
 }
 
-// unshift recovers the PIN from the typed code: code = (PIN + minute) mod 10^digits.
-func unshift(code string, minute int) string {
-	v, _ := strconv.Atoi(code)
-	mod := 1
-	for range code {
-		mod *= 10
-	}
-	return fmt.Sprintf("%0*d", len(code), ((v-minute)%mod+mod)%mod)
-}
+func info(format string, a ...any) { fmt.Fprintf(os.Stderr, format+"\n", a...) }
+func note(format string, a ...any) { fmt.Fprintf(os.Stderr, "byebye-env: "+format+"\n", a...) }
 
-func digits(s string) bool {
-	return len(s) >= 6 && len(s) <= 12 && strings.Trim(s, "0123456789") == ""
-}
-
-var stdin = bufio.NewReader(os.Stdin)
-
-// ask reads a secret without echo; when stdin is piped it reads one line.
-func ask(label string) string {
-	fmt.Fprint(os.Stderr, label)
-	if fd := int(os.Stdin.Fd()); term.IsTerminal(fd) {
-		b, err := term.ReadPassword(fd)
-		fmt.Fprintln(os.Stderr)
-		if err != nil {
-			die(err)
-		}
-		return string(b)
-	}
-	s, _ := stdin.ReadString('\n')
-	return strings.TrimRight(s, "\r\n")
-}
-
-func die(a ...any) {
-	fmt.Fprintln(os.Stderr, append([]any{"byebye-env:"}, a...)...)
-	os.Exit(1)
-}
-
-var errNotFound = errors.New("no vault published yet")
-
-func fetch() ([]byte, error) {
-	c := http.Client{Timeout: 20 * time.Second}
-	r, err := c.Get(vaultURL())
+// decryptTo opens an age file with a passphrase.
+func decryptTo(f io.Reader, pass string) (io.Reader, error) {
+	id, err := age.NewScryptIdentity(pass)
 	if err != nil {
 		return nil, err
 	}
-	defer r.Body.Close()
-	switch r.StatusCode {
-	case 200:
-		return io.ReadAll(io.LimitReader(r.Body, 64<<20))
-	case 404:
-		return nil, errNotFound // or a private repo: gh covers that
+	r, err := age.Decrypt(f, id)
+	var wrong *age.NoIdentityMatchError
+	if errors.As(err, &wrong) {
+		return nil, errors.New("wrong passphrase")
 	}
-	return nil, errors.New(r.Status)
+	return r, err
 }
 
-// ghFetch covers a private repo, where the plain URL returns 404: it needs gh logged in.
-var ghFetch = func() ([]byte, error) {
-	b, err := exec.Command("gh", "release", "download", "vault", "-p", "vault.bin", "-O", "-", "-R", repo).Output()
-	var ee *exec.ExitError
-	if errors.As(err, &ee) {
-		msg := strings.TrimSpace(string(ee.Stderr))
-		if strings.Contains(msg, "release not found") || strings.Contains(msg, "no assets match") {
-			return nil, errNotFound
-		}
-		return nil, fmt.Errorf("gh: %s", msg)
-	}
-	return b, err
+// payload is a decrypted, decompressed archive.
+type payload struct {
+	*bufio.Reader
+	isTar bool
+	f     *os.File
 }
 
-func load(offline bool) ([]byte, error) {
-	if offline {
-		if !valid(embedded) {
-			return nil, errors.New("this build has no embedded snapshot")
-		}
-		fmt.Fprintln(os.Stderr, "byebye-env: offline, using the snapshot from build time (may be stale)")
-		return embedded, nil
-	}
-	b, err := fetch()
+func (p *payload) Close() { p.f.Close() }
+
+// openArchive decrypts name and looks at what is inside. byebye-env writes
+// tar+zstd, but any passphrase age file opens: gzip or no compression, and a
+// bare file where there is no tar.
+func openArchive(name, pass string) (*payload, error) {
+	f, err := os.Open(name)
 	if err != nil {
-		g, gerr := ghFetch()
-		switch {
-		case gerr == nil:
-			b, err = g, nil
-		case errors.Is(err, errNotFound) && !errors.Is(gerr, errNotFound) && !errors.Is(gerr, exec.ErrNotFound):
-			err = gerr // gh is installed but failed: say why
+		return nil, err
+	}
+	plain, err := decryptTo(f, pass)
+	if err != nil {
+		f.Close()
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	r := bufio.NewReader(plain)
+	switch magic, _ := r.Peek(4); {
+	case bytes.Equal(magic, []byte{0x28, 0xb5, 0x2f, 0xfd}):
+		z, err := zstd.NewReader(r, zstd.WithDecoderMaxMemory(1<<30))
+		if err != nil {
+			f.Close()
+			return nil, err
 		}
+		r = bufio.NewReader(z)
+	case bytes.HasPrefix(magic, []byte{0x1f, 0x8b}):
+		z, err := gzip.NewReader(r)
+		if err != nil {
+			f.Close()
+			return nil, err
+		}
+		r = bufio.NewReader(z)
 	}
-	if errors.Is(err, errNotFound) {
-		return nil, fmt.Errorf("%w at github.com/%s (release 'vault', asset vault.bin)", errNotFound, repo)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("cannot fetch the latest vault (%v), refusing to run; -offline uses the built-in snapshot", err)
-	}
-	if !valid(b) {
-		return nil, errors.New("fetched file is not a vault")
-	}
-	if valid(embedded) && counter(b) < counter(embedded) {
-		return nil, errors.New("fetched vault is older than the built-in snapshot (rollback?), refusing to run")
-	}
-	return b, nil
+	head, _ := r.Peek(262)
+	return &payload{r, len(head) == 262 && string(head[257:]) == "ustar", f}, nil
 }
 
-func mustLoad(offline bool) []byte {
-	b, err := load(offline)
-	if err != nil {
-		die(err)
-	}
-	return b
-}
-
-// unlock asks for the password and code and tries the current minute, then
-// the one before and after, so typing across a minute boundary still works.
-func unlock(blob []byte) (env []byte, pw, pin string) {
-	pw = ask("password: ")
-	code := ask("code (PIN + current minute): ")
-	if !digits(code) {
-		die("the code must be 6-12 digits")
-	}
-	for _, d := range []int{0, -1, 1} {
-		pin = unshift(code, time.Now().Add(time.Duration(d)*time.Minute).Minute())
-		if env, err := open(blob, pw, pin); err == nil {
-			return env, pw, pin
+// askFor asks for the passphrase of archives that must exist.
+func askFor(names ...string) (string, error) {
+	for _, n := range names {
+		if !strings.HasSuffix(n, ".age") {
+			return "", fmt.Errorf("%s does not end in .age", n)
+		}
+		if _, err := os.Stat(n); err != nil {
+			return "", err
 		}
 	}
-	die("wrong password or code")
-	return
+	return ask("Passphrase: ")
 }
 
-func newCredentials() (pw, pin string) {
-	pw = ask(fmt.Sprintf("new password (%d+ characters): ", minPassword))
-	if utf8.RuneCountInString(pw) < minPassword {
-		die(fmt.Sprintf("the password must be at least %d characters", minPassword))
-	}
-	if pw != ask("repeat password: ") {
-		die("the two passwords differ")
-	}
-	pin = ask("new PIN (6-12 digits; you will type it plus the current minute): ")
-	if !digits(pin) {
-		die("the PIN must be 6-12 digits")
-	}
-	if pin != ask("repeat PIN: ") {
-		die("the two PINs differ")
-	}
-	return pw, pin
-}
-
-func publish(blob []byte) {
-	dir, err := os.MkdirTemp("", "byebye-env")
+// newPassphrase asks once when the answer opens the archive being replaced,
+// otherwise it asks again to catch typos and enforces the minimum length.
+func newPassphrase(out string) (string, error) {
+	pass, err := ask("Passphrase: ")
 	if err != nil {
-		die(err)
+		return "", err
 	}
-	defer os.RemoveAll(dir)
-	f := filepath.Join(dir, "vault.bin") // the asset is named after the file
-	if err := os.WriteFile(f, blob, 0o600); err != nil {
-		die(err)
+	if f, err := os.Open(out); err == nil {
+		_, err := decryptTo(f, pass)
+		f.Close()
+		if err == nil {
+			return pass, nil
+		}
+		note("that passphrase does not open the existing %s; type it again to replace it under a new passphrase", out)
 	}
-	gh := func(args ...string) error {
-		c := exec.Command("gh", append(args, "-R", repo)...)
-		c.Stderr = os.Stderr
-		return c.Run()
+	if utf8.RuneCountInString(pass) < minPass {
+		return "", fmt.Errorf("use at least %d characters; four or five random words work well", minPass)
 	}
-	if gh("release", "upload", "vault", f, "--clobber") != nil &&
-		gh("release", "create", "vault", f, "--title", "vault", "--notes", "Encrypted .env, made by byebye-env.") != nil {
-		os.RemoveAll(dir)
-		die("upload to", repo, "failed; is gh installed and logged in with write access?")
-	}
-	fmt.Fprintln(os.Stderr, "byebye-env: published version", counter(blob), "to", repo)
-}
-
-func parse(env []byte) []envVar {
-	vars, err := parseEnv(env)
+	again, err := ask("Again: ")
 	if err != nil {
-		die("the vault holds an invalid .env:", err)
+		return "", err
 	}
-	return vars
+	if again != pass {
+		return "", errors.New("the two entries differ, nothing written")
+	}
+	return pass, nil
 }
 
-const usage = `byebye-env keeps your .env encrypted on GitHub and gives it back with a password and PIN.
+func isEnvName(p string) bool {
+	b := filepath.Base(p)
+	return strings.HasPrefix(b, ".env") || strings.HasSuffix(b, ".env")
+}
 
-usage: byebye-env [flags] COMMAND
+// root is the name a packed path gets inside the archive: its last element.
+func root(p string) (string, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", err
+	}
+	if b := filepath.Base(abs); b != string(filepath.Separator) && b != "." {
+		return b, nil
+	}
+	return "", fmt.Errorf("cannot pack %s: it has no name", p)
+}
+
+func pack(paths []string, out string) error {
+	if out == "" {
+		if len(paths) > 1 {
+			return errors.New("several paths need a name for the archive: -o NAME.age")
+		}
+		r, err := root(paths[0])
+		if err != nil {
+			return err
+		}
+		out = r + ".age"
+	}
+	if !strings.HasSuffix(out, ".age") {
+		return fmt.Errorf("the archive name must end in .age, got %s", out)
+	}
+	roots := map[string]string{}
+	for _, p := range paths {
+		st, err := os.Lstat(p)
+		if err != nil {
+			return err
+		}
+		r, err := root(p)
+		if err != nil {
+			return err
+		}
+		if prev, dup := roots[r]; dup {
+			return fmt.Errorf("%s and %s would both unpack as %s", prev, p, r)
+		}
+		roots[r] = p
+		// A .env that does not parse would fail later in export and run, so stop now.
+		if st.Mode().IsRegular() && isEnvName(p) {
+			b, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			vars, err := parseEnv(b)
+			if err != nil {
+				return fmt.Errorf("%s: %w; nothing written", p, err)
+			}
+			for _, v := range vars {
+				if strings.Contains(v.Value, "${") {
+					note("note: %s:%d: ${...} is kept as written, nothing is expanded", p, v.Line)
+				}
+			}
+		}
+		if exec.Command("git", "rev-parse", "--git-dir").Run() == nil {
+			if exec.Command("git", "ls-files", "--error-unmatch", "--", p).Run() == nil {
+				note("note: %s is tracked by git, so its plaintext is in the history", p)
+			} else if exec.Command("git", "check-ignore", "-q", "--", p).Run() != nil {
+				note("note: %s is not in .gitignore", p)
+			}
+		}
+	}
+	pass, err := newPassphrase(out)
+	if err != nil {
+		return err
+	}
+
+	tmp, err := os.CreateTemp(filepath.Dir(out), ".byebye-env-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // a no-op after the rename
+	rcpt, err := age.NewScryptRecipient(pass)
+	if err != nil {
+		return err
+	}
+	rcpt.SetWorkFactor(workFactor)
+	enc, err := age.Encrypt(tmp, rcpt)
+	if err != nil {
+		return err
+	}
+	zw, _ := zstd.NewWriter(enc)
+	tw := tar.NewWriter(zw)
+	skip := []string{tmp.Name(), out}
+	var files int
+	var size int64
+	for _, p := range paths {
+		r, _ := root(p)
+		err := filepath.WalkDir(p, func(file string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			fi, err := d.Info()
+			if err != nil {
+				return err
+			}
+			for _, s := range skip { // the archive itself, when it sits in a packed folder
+				if si, err := os.Lstat(s); err == nil && os.SameFile(fi, si) {
+					return nil
+				}
+			}
+			rel, _ := filepath.Rel(p, file)
+			name := path.Join(r, filepath.ToSlash(rel))
+			var link string
+			switch {
+			case fi.Mode()&fs.ModeSymlink != 0:
+				if link, err = os.Readlink(file); err != nil {
+					return err
+				}
+			case !fi.IsDir() && !fi.Mode().IsRegular():
+				note("skipping %s: not a file, folder or symlink", file)
+				return nil
+			}
+			h, err := tar.FileInfoHeader(fi, link)
+			if err != nil {
+				return err
+			}
+			h.Name = name
+			if fi.IsDir() {
+				h.Name += "/"
+			}
+			// Keep the mode and time; leave out who owned the file on this machine.
+			h.Uid, h.Gid, h.Uname, h.Gname = 0, 0, "", ""
+			h.Format = tar.FormatPAX
+			if err := tw.WriteHeader(h); err != nil {
+				return err
+			}
+			if !fi.Mode().IsRegular() {
+				return nil
+			}
+			f, err := os.Open(file)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			n, err := io.Copy(tw, f)
+			files, size = files+1, size+n
+			return err
+		})
+		if err != nil {
+			return err
+		}
+	}
+	for _, c := range []io.Closer{tw, zw, enc, tmp} {
+		if err := c.Close(); err != nil {
+			return err
+		}
+	}
+	os.Chmod(tmp.Name(), 0o644) // CreateTemp makes it 0600; an archive is meant to be shared
+	if err := os.Rename(tmp.Name(), out); err != nil {
+		return err
+	}
+	st, _ := os.Stat(out)
+	info("packed %s (%s) into %s (%s)", plural(files, "file"), bytesize(size), out, bytesize(st.Size()))
+	return nil
+}
+
+func unpack(archive, dir string, force bool) error {
+	pass, err := askFor(archive)
+	if err != nil {
+		return err
+	}
+	p, err := openArchive(archive, pass)
+	if err != nil {
+		return err
+	}
+	defer p.Close()
+	// os.Root refuses every path that leaves dir, through ".." or through a symlink.
+	rt, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer rt.Close()
+	create := func(name string, mode fs.FileMode, r io.Reader) error {
+		if _, err := rt.Lstat(name); err == nil {
+			if !force {
+				return fmt.Errorf("%s already exists; move it away or pass -force", filepath.Join(dir, name))
+			}
+			if err := rt.Remove(name); err != nil {
+				return err
+			}
+		}
+		f, err := rt.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(f, r); err != nil {
+			f.Close()
+			return err
+		}
+		return f.Close()
+	}
+	if !p.isTar { // an age file someone made by hand: one bare file
+		name := strings.TrimSuffix(filepath.Base(archive), ".age")
+		name = strings.TrimSuffix(strings.TrimSuffix(name, ".zst"), ".gz")
+		if err := create(name, 0o600, p); err != nil {
+			return err
+		}
+		info("unpacked %s", filepath.Join(dir, name))
+		return nil
+	}
+	var files int
+	tr := tar.NewReader(p)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", archive, err)
+		}
+		name := filepath.FromSlash(path.Clean(h.Name))
+		if !filepath.IsLocal(name) {
+			return fmt.Errorf("%s holds the unsafe path %q, stopping", archive, h.Name)
+		}
+		mode := fs.FileMode(h.Mode) & 0o777
+		switch h.Typeflag {
+		case tar.TypeDir:
+			err = rt.MkdirAll(name, mode|0o700)
+		case tar.TypeReg:
+			if err = rt.MkdirAll(filepath.Dir(name), 0o755); err == nil {
+				err = create(name, mode, tr)
+			}
+			if err == nil {
+				rt.Chtimes(name, h.ModTime, h.ModTime)
+				files++
+			}
+		case tar.TypeSymlink:
+			if err = rt.MkdirAll(filepath.Dir(name), 0o755); err == nil {
+				if _, e := rt.Lstat(name); e == nil && force {
+					rt.Remove(name)
+				}
+				err = rt.Symlink(h.Linkname, name)
+			}
+		default:
+			note("skipping %s: not a file, folder or symlink", h.Name)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	info("unpacked %s from %s", plural(files, "file"), archive)
+	return nil
+}
+
+func list(archive string) error {
+	pass, err := askFor(archive)
+	if err != nil {
+		return err
+	}
+	p, err := openArchive(archive, pass)
+	if err != nil {
+		return err
+	}
+	defer p.Close()
+	if !p.isTar {
+		n, err := io.Copy(io.Discard, p)
+		fmt.Printf("%10s  (one file, not a tar)\n", bytesize(n))
+		return err
+	}
+	tr := tar.NewReader(p)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", archive, err)
+		}
+		switch h.Typeflag {
+		case tar.TypeReg:
+			fmt.Printf("%10s  %s\n", bytesize(h.Size), h.Name)
+		case tar.TypeSymlink:
+			fmt.Printf("%10s  %s -> %s\n", "", h.Name, h.Linkname)
+		default:
+			fmt.Printf("%10s  %s\n", "", h.Name)
+		}
+	}
+}
+
+// variables reads the .env files inside the archives, in memory. A later
+// archive wins.
+func variables(archives []string) ([]envVar, error) {
+	pass, err := askFor(archives...)
+	if err != nil {
+		return nil, err
+	}
+	var vars []envVar
+	for _, a := range archives {
+		p, err := openArchive(a, pass)
+		if err != nil {
+			return nil, err
+		}
+		var r io.Reader = p
+		if p.isTar {
+			tr := tar.NewReader(p)
+			h, err := tr.Next()
+			for err == nil && h.Typeflag != tar.TypeReg {
+				h, err = tr.Next()
+			}
+			if err != nil {
+				p.Close()
+				return nil, fmt.Errorf("%s holds no file", a)
+			}
+			r = tr
+			defer func() { // more than one file: which one is the .env?
+				if h, err := tr.Next(); err == nil {
+					note("note: %s holds more than one entry; read only the first file, ignored %s", a, h.Name)
+				}
+				p.Close()
+			}()
+		} else {
+			defer p.Close()
+		}
+		b, err := io.ReadAll(io.LimitReader(r, maxEnv+1))
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", a, err)
+		}
+		if len(b) > maxEnv {
+			return nil, fmt.Errorf("the file in %s is over 1 MiB, not a .env", a)
+		}
+		v, err := parseEnv(b)
+		if err != nil {
+			return nil, fmt.Errorf("the file in %s is not a valid .env: %w", a, err)
+		}
+		vars = append(vars, v...)
+	}
+	return vars, nil
+}
+
+func export(archives []string) error {
+	vars, err := variables(archives)
+	if err != nil {
+		return err
+	}
+	if term.IsTerminal(int(os.Stdout.Fd())) {
+		note(`printing secrets; to load them, run: eval "$(byebye-env export)"`)
+	}
+	for _, v := range vars {
+		fmt.Printf("export %s=%s\n", v.Key, shellQuote(v.Value))
+	}
+	return nil
+}
+
+// run replaces this process with the command where the OS allows it (Unix),
+// so no copy of the secrets stays behind; elsewhere it runs a child and
+// exits with its code.
+func run(archives, args []string) error {
+	if len(args) == 0 {
+		return errors.New("usage: byebye-env run [ARCHIVE.age... --] CMD [ARGS]")
+	}
+	bin, err := exec.LookPath(args[0])
+	if err != nil {
+		return err
+	}
+	vars, err := variables(archives)
+	if err != nil {
+		return err
+	}
+	env := os.Environ()
+	for _, v := range vars {
+		env = append(env, v.Key+"="+v.Value) // later entries win
+	}
+	_ = syscall.Exec(bin, args, env) // returns only if it failed
+	c := exec.Command(bin, args[1:]...)
+	c.Env, c.Stdin, c.Stdout, c.Stderr = env, os.Stdin, os.Stdout, os.Stderr
+	signal.Notify(make(chan os.Signal, 1), os.Interrupt) // Ctrl-C reaches the child; don't exit before it
+	if err := c.Run(); err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			os.Exit(ee.ExitCode())
+		}
+		return err
+	}
+	return nil
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return fmt.Sprintf("%d %ss", n, word)
+}
+
+func bytesize(n int64) string {
+	const units = "KMGT"
+	if n < 1024 {
+		return fmt.Sprintf("%d B", n)
+	}
+	f, i := float64(n)/1024, 0
+	for ; f >= 1024 && i < len(units)-1; i++ {
+		f /= 1024
+	}
+	return fmt.Sprintf("%.1f %ciB", f, units[i])
+}
+
+func orDefault(a []string, def string) []string {
+	if len(a) == 0 {
+		return []string{def}
+	}
+	return a
+}
+
+const usage = `byebye-env packs files and folders into one encrypted, compressed archive.
+
+usage: byebye-env COMMAND [flags] [ARGS]
 
 commands:
-  lock [FILE]       encrypt FILE (default .env) and publish it
-  unlock [FILE]     decrypt into FILE (default .env), comments included
-  export            print export lines for your shell: eval "$(byebye-env export)"
-  run CMD [ARGS]    run CMD with the variables set, without writing a file
-  passwd            change the password and PIN
+  pack [-o OUT.age] [PATH...]     encrypt and compress files and folders (default .env)
+  unpack [-C DIR] [ARCHIVE.age]   decrypt into the current folder (default .env.age)
+  list [ARCHIVE.age]              show what an archive holds
+  export [ARCHIVE.age...]         print a packed .env as export lines: eval "$(byebye-env export)"
+  run [ARCHIVE.age... --] CMD     run CMD with a packed .env loaded, without writing a file
 
-The code you type is your PIN plus the current minute (PIN 123456 at 10:07
-is 123463). The vault lives in the 'vault' release of the repo below.
+The archive is a standard age file with a zstd-compressed tar inside:
+  age -d OUT.age | tar --zstd -x
+The passphrase is read from the terminal only.
 
 flags:
 `
 
 func main() {
-	offline := flag.Bool("offline", false, "use the snapshot embedded at build time, read-only")
-	force := flag.Bool("force", false, "let unlock overwrite an existing file")
-	repoFlag := flag.String("repo", cmp.Or(os.Getenv("BYEBYE_ENV_REPO"), repo), "GitHub `owner/name` holding the vault (env BYEBYE_ENV_REPO)")
+	out := flag.String("o", "", "pack: the archive to write (default: the path's name plus .age)")
+	dir := flag.String("C", ".", "unpack: the `folder` to unpack into")
+	force := flag.Bool("force", false, "unpack: replace files that already exist")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Usage = func() {
 		fmt.Fprint(os.Stderr, usage)
@@ -303,123 +616,46 @@ func main() {
 		fmt.Println("byebye-env", version)
 		return
 	}
-	cmd := flag.Arg(0)
+	cmd, args := flag.Arg(0), flag.Args()
 	if cmd == "" {
 		flag.Usage()
 		os.Exit(2)
 	}
-	flag.CommandLine.Parse(flag.Args()[1:]) // flags may also follow the command
-	args := flag.Args()
-	file := ".env"
-	if len(args) > 0 && cmd != "run" {
-		file = args[0]
+	args = args[1:]
+	if cmd != "run" {
+		flag.CommandLine.Parse(args) // flags may also follow the command
+		args = flag.Args()
 	}
-	if !strings.Contains(" lock unlock export run passwd ", " "+cmd+" ") {
+	one := func(def string) string {
+		if len(args) > 1 {
+			note("%s takes one archive", cmd)
+			os.Exit(2)
+		}
+		return orDefault(args, def)[0]
+	}
+
+	var err error
+	switch cmd {
+	case "pack":
+		err = pack(orDefault(args, ".env"), *out)
+	case "unpack":
+		err = unpack(one(".env.age"), *dir, *force)
+	case "list":
+		err = list(one(".env.age"))
+	case "export":
+		err = export(orDefault(args, ".env.age"))
+	case "run":
+		var archives []string
+		if i := slices.Index(args, "--"); i >= 0 {
+			archives, args = args[:i], args[i+1:]
+		}
+		err = run(orDefault(archives, ".env.age"), args)
+	default:
 		flag.Usage()
 		os.Exit(2)
 	}
-	repo = *repoFlag
-	if repo == "" {
-		die("no vault repo: pass -repo owner/name, set BYEBYE_ENV_REPO, or build with make build REPO=owner/name")
-	}
-	if strings.Count(repo, "/") != 1 {
-		die("the repo must look like owner/name, got", repo)
-	}
-	if *offline && (cmd == "lock" || cmd == "passwd") {
-		die(cmd, "needs the latest vault, run it without -offline")
-	}
-
-	switch cmd {
-	case "lock":
-		src, err := os.ReadFile(file)
-		if err != nil {
-			die(err)
-		}
-		if len(src) > maxEnv {
-			die(file, "is over 1 MiB")
-		}
-		vars, err := parseEnv(src)
-		if err != nil {
-			die(file+":", err)
-		}
-		for _, v := range vars {
-			if strings.Contains(v.Value, "${") {
-				fmt.Fprintf(os.Stderr, "byebye-env: note: %s:%d: ${...} is kept as written, nothing is expanded\n", file, v.Line)
-			}
-		}
-		n := uint64(1)
-		var pw, pin string
-		switch blob, err := load(false); {
-		case err == nil:
-			fmt.Fprintln(os.Stderr, "byebye-env: updating the vault in", repo, "with its current password and PIN")
-			_, pw, pin = unlock(blob)
-			n = counter(blob) + 1
-		case errors.Is(err, errNotFound) && valid(embedded):
-			die("this build has a snapshot, but", err, "- refusing to start a new vault")
-		case errors.Is(err, errNotFound):
-			fmt.Fprintln(os.Stderr, "byebye-env: no vault in", repo, "yet, creating one")
-			pw, pin = newCredentials()
-		default:
-			die(err)
-		}
-		publish(seal(pw, pin, n, src))
-		fmt.Fprintf(os.Stderr, "byebye-env: %d variables locked; you can delete %s now\n", len(vars), file)
-
-	case "unlock":
-		if _, err := os.Stat(file); err == nil && !*force {
-			die(file, "already exists; pass -force to overwrite it")
-		}
-		env, _, _ := unlock(mustLoad(*offline))
-		if err := os.WriteFile(file, env, 0o600); err != nil {
-			die(err)
-		}
-		fmt.Fprintln(os.Stderr, "byebye-env: wrote", file)
-
-	case "export":
-		env, _, _ := unlock(mustLoad(*offline))
-		if term.IsTerminal(int(os.Stdout.Fd())) {
-			fmt.Fprintln(os.Stderr, `byebye-env: printing secrets; to load them use: eval "$(byebye-env export)"`)
-		}
-		for _, v := range parse(env) {
-			fmt.Printf("export %s=%s\n", v.Key, shellQuote(v.Value))
-		}
-
-	case "run":
-		if len(args) == 0 {
-			die("usage: byebye-env run CMD [ARGS]")
-		}
-		env, _, _ := unlock(mustLoad(*offline))
-		environ := os.Environ()
-		for _, v := range parse(env) {
-			environ = append(environ, v.Key+"="+v.Value) // later entries win
-		}
-		os.Exit(run(args, environ))
-
-	case "passwd":
-		blob := mustLoad(false)
-		env, _, _ := unlock(blob)
-		pw, pin := newCredentials()
-		publish(seal(pw, pin, counter(blob)+1, env))
-	}
-}
-
-// run replaces this process with args[0] where the OS allows it (Unix), so no
-// copy of the secrets stays behind; elsewhere it runs a child and returns its exit code.
-func run(args, environ []string) int {
-	path, err := exec.LookPath(args[0])
 	if err != nil {
-		die(err)
+		note("%v", err)
+		os.Exit(1)
 	}
-	_ = syscall.Exec(path, args, environ) // returns only if it failed
-	c := exec.Command(path, args[1:]...)
-	c.Env, c.Stdin, c.Stdout, c.Stderr = environ, os.Stdin, os.Stdout, os.Stderr
-	signal.Notify(make(chan os.Signal, 1), os.Interrupt) // Ctrl-C reaches the child; don't die before it
-	if err := c.Run(); err != nil {
-		var ee *exec.ExitError
-		if errors.As(err, &ee) {
-			return ee.ExitCode()
-		}
-		die(err)
-	}
-	return 0
 }

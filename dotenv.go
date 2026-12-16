@@ -20,8 +20,8 @@ type syntaxError struct {
 
 func (e *syntaxError) Error() string { return fmt.Sprintf("line %d: %s", e.Line, e.Msg) }
 
-// parseEnv reads a .env file. lock runs it before encrypting, so a vault that
-// opens always parses. Supported:
+// parseEnv reads a .env file. pack runs it on a .env before encrypting, so a packed .env
+// always parses. Supported:
 //
 //	# comment                 blank lines and comment lines are kept as written
 //	KEY=value                 unquoted: trimmed, " #" starts a comment

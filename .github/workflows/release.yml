@@ -1,8 +1,6 @@
 name: Release
 
 # Push a tag like v1.2.3 to build every platform and publish a GitHub release.
-# These binaries have no vault repo and no snapshot built in; users pass -repo
-# or build their own with make build REPO=owner/name.
 on:
   push:
     tags: ['v*']

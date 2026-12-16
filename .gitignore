@@ -1,4 +1,4 @@
 byebye-env
 dist/
-snapshot/vault.bin
 .env
+*.age

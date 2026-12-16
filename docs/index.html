@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>byebye-env: your .env, encrypted in public</title>
-<meta name="description" content="byebye-env encrypts your .env with Argon2id and XChaCha20-Poly1305 and keeps it as a GitHub release asset. A password and a code load it into your shell, a command, or back into the file. One Go binary, MIT.">
+<title>byebye-env: a zip with a password, in the age format</title>
+<meta name="description" content="byebye-env packs files and folders into one passphrase-encrypted, compressed archive: a standard age file with a zstd tar inside. A packed .env loads into your shell without touching the disk. One Go binary, MIT.">
 <link rel="canonical" href="https://byebyeenv.cite.co.il/">
-<meta property="og:title" content="byebye-env: your .env, encrypted in public">
-<meta property="og:description" content="Encrypt your .env, publish it as a GitHub release asset, and load it anywhere with a password and a code. One Go binary.">
+<meta property="og:title" content="byebye-env: a zip with a password, in the age format">
+<meta property="og:description" content="Pack files and folders into one encrypted, compressed age archive. Open it with a passphrase, with or without this tool.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://byebyeenv.cite.co.il/">
 <meta name="twitter:card" content="summary">
@@ -90,7 +90,6 @@ pre .ok { color: var(--code-fn); }
 pre .err { color: var(--code-err); }
 .term { position: relative; padding-top: 2.1rem; }
 .term::before { content: 'terminal'; position: absolute; top: 0.55rem; left: 1.15rem; font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--code-muted); }
-.minute { font-family: var(--mono); }
 .foot { border-top: 1px solid var(--line); margin: 3rem auto 0; padding: 1.5rem 20px; font-size: 0.9rem; color: var(--muted); display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; max-width: var(--max); }
 .foot div:last-child { display: flex; gap: 1rem; }
 @media (max-width: 860px) { .hero, .two { grid-template-columns: 1fr; } .hero { padding-top: 1.5rem; } }
@@ -101,8 +100,8 @@ pre .err { color: var(--code-err); }
   <a href="./" class="brand"><img src="logo.svg" alt="" width="28" height="28">byebye-env</a>
   <nav aria-label="Sections">
     <a href="#use">Use</a>
-    <a href="#syntax">.env syntax</a>
-    <a href="#code">The code</a>
+    <a href="#format">Format</a>
+    <a href="#env">.env files</a>
     <a href="#security">Security</a>
     <a href="#install">Install</a>
     <a href="https://github.com/tomerfooks/byebye-env" class="gh" rel="noopener">GitHub ↗</a>
@@ -113,74 +112,100 @@ pre .err { color: var(--code-err); }
 <section class="hero">
   <div>
     <div class="eyebrow">Open source · Go · MIT</div>
-    <h1>Your <em>.env</em>, encrypted in public.</h1>
-    <p class="lede">byebye-env encrypts your <code>.env</code> and keeps it as a GitHub release asset. On any machine, a password and a code load the variables into your shell, or write the file back with every comment in place.</p>
+    <h1>A zip with a password, in the <em>age</em> format.</h1>
+    <p class="lede">byebye-env packs files and folders into one encrypted, compressed archive. It is a standard <a href="https://age-encryption.org">age</a> file with a zstd tar inside, so it opens with this tool or with <code>age</code> and <code>tar</code>.</p>
     <div class="btn-row">
       <a class="btn primary" href="#install">Install</a>
       <a class="btn" href="https://github.com/tomerfooks/byebye-env">Read the source</a>
     </div>
   </div>
-  <pre class="term" aria-label="Example session"><code><span class="p">$ </span>byebye-env lock
-<span class="c">no vault in you/env yet, creating one</span>
-new password (12+ characters):
-new PIN (6-12 digits):
-<span class="ok">published version 1 to you/env</span>
-<span class="ok">7 variables locked; you can delete .env now</span>
-
-<span class="p">$ </span>rm .env
+  <pre class="term" aria-label="Example session"><code><span class="p">$ </span>byebye-env pack -o site.age public/ nginx.conf
+Passphrase:
+Again:
+<span class="ok">packed 214 files (38.2 MiB) into site.age (9.6 MiB)</span>
 
 <span class="c"># later, on another machine</span>
-<span class="p">$ </span><span class="k">eval</span> <span class="s">"$(byebye-env export)"</span>
-password:
-code (PIN + current minute):
-<span class="p">$ </span>echo $DATABASE_URL
-postgres://app@db.internal/prod</code></pre>
+<span class="p">$ </span>byebye-env unpack site.age
+Passphrase:
+<span class="ok">unpacked 214 files from site.age</span>
+
+<span class="c"># or without byebye-env</span>
+<span class="p">$ </span>age -d site.age | tar --zstd -x</code></pre>
 </section>
 
 <section class="section">
   <div class="stats">
-    <div class="stat">1 binary<small>Go, macOS, Linux and Windows. About 550 lines.</small></div>
-    <div class="stat">2 deps<small><code>x/crypto</code> and <code>x/term</code>, both from the Go team.</small></div>
-    <div class="stat">512 MiB<small>of Argon2id memory for every password and PIN guess.</small></div>
-    <div class="stat">0 files<small>written by <code>export</code> and <code>run</code>. Only <code>unlock</code> writes one.</small></div>
+    <div class="stat">1 file<small>out, from any number of files and folders in.</small></div>
+    <div class="stat">0 crypto<small>of its own. Encryption is <code>filippo.io/age</code>, the reference implementation.</small></div>
+    <div class="stat">256 MiB<small>of scrypt memory and about a second of CPU for every passphrase guess.</small></div>
+    <div class="stat">3 OSes<small>macOS, Linux and Windows, one Go binary each.</small></div>
   </div>
 </section>
 
 <section class="section" id="use">
   <div class="eyebrow">Use</div>
-  <h2>Lock once, get it back three ways</h2>
-  <p style="max-width:62ch">Point byebye-env at a GitHub repo that will hold the vault. A private repo is fine. <code>lock</code> checks the file, encrypts it and uploads it to the repo's <code>vault</code> release. Running it again later re-encrypts with the same password and PIN and bumps the version.</p>
+  <h2>Pack, list, unpack</h2>
+  <p style="max-width:62ch">Name one path and the archive is called after it. Name several and pick the archive's name with <code>-o</code>. Permissions, modification times, symlinks and empty folders are kept. The owner names from your machine are left out.</p>
   <div class="grid">
     <div class="card">
-      <span class="pill">export</span>
-      <h3>Into this shell</h3>
-      <p>Prints one <code>export</code> line per variable. Nothing touches the disk.</p>
-      <pre><code><span class="k">eval</span> <span class="s">"$(byebye-env export)"</span></code></pre>
+      <span class="pill">pack</span>
+      <h3>Files and folders in</h3>
+      <p>Compresses with zstd, then encrypts. Packing over an existing archive asks for its passphrase once.</p>
+      <pre><code>byebye-env pack photos/</code></pre>
     </div>
     <div class="card">
-      <span class="pill">run</span>
-      <h3>Into one command</h3>
-      <p>The variables exist only in that process. On Unix, byebye-env replaces itself with the command.</p>
-      <pre><code>byebye-env run npm start</code></pre>
+      <span class="pill">list</span>
+      <h3>Look before you unpack</h3>
+      <p>Prints every name and size. File names are encrypted too, so this needs the passphrase.</p>
+      <pre><code>byebye-env list photos.age</code></pre>
     </div>
     <div class="card">
-      <span class="pill">unlock</span>
-      <h3>Back to a file</h3>
-      <p>Writes <code>./.env</code> byte for byte, comments and blank lines included, with mode 0600.</p>
-      <pre><code>byebye-env unlock</code></pre>
+      <span class="pill">unpack</span>
+      <h3>Back out again</h3>
+      <p>Into the current folder, or another with <code>-C</code>. Existing files stay unless you pass <code>-force</code>.</p>
+      <pre><code>byebye-env unpack -C ~/restore photos.age</code></pre>
     </div>
   </div>
 </section>
 
-<section class="section" id="syntax">
+<section class="section narrow" id="format">
+  <div class="eyebrow">Format</div>
+  <h2>Three standard layers</h2>
+  <p>An archive you make today should still open when this tool is gone. Each layer has its own specification and several independent implementations.</p>
+  <pre><code>OUT.age = <span class="k">age</span>( passphrase, <span class="k">zstd</span>( <span class="k">tar</span>( your files ) ) )
+
+<span class="c"># open it with nothing but standard tools</span>
+<span class="p">$ </span>age -d OUT.age | tar --zstd -x</code></pre>
+  <p>It works in the other direction too. byebye-env opens passphrase-protected age files made by hand, whether they hold a zstd tar, a gzip tar, a plain tar or one bare file.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Layer</th><th>What byebye-env writes</th></tr></thead>
+      <tbody>
+        <tr><td>age</td><td>v1, scrypt passphrase recipient at work factor 18, ChaCha20-Poly1305 in 64 KiB chunks</td></tr>
+        <tr><td>zstd</td><td>default level</td></tr>
+        <tr><td>tar</td><td>PAX, with user and group cleared</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="section" id="env">
   <div class="two">
     <div>
-      <div class="eyebrow">.env syntax</div>
-      <h2>Lock refuses a file it can't read back</h2>
-      <p>The same parser checks the file before encryption and reads it after decryption, so a vault that opens always loads. Errors name the line.</p>
-      <pre><code><span class="p">$ </span>byebye-env lock
-<span class="err">byebye-env: .env: line 12: unterminated "-quoted value</span></code></pre>
-      <p>Names use letters, digits and <code>_</code>, so each one is a valid shell variable. A name set twice is an error. There is no <code>${VAR}</code> expansion; <code>lock</code> notes any value that contains one.</p>
+      <div class="eyebrow">.env files</div>
+      <h2>A packed .env loads without touching the disk</h2>
+      <p>With no arguments, <code>pack</code> turns <code>.env</code> into <code>.env.age</code>, which is safe to commit or send. On the other side you choose where the values go.</p>
+      <pre><code><span class="c"># into this shell</span>
+<span class="p">$ </span><span class="k">eval</span> <span class="s">"$(byebye-env export)"</span>
+
+<span class="c"># into one command</span>
+<span class="p">$ </span>byebye-env run npm start
+
+<span class="c"># back to a file, comments included</span>
+<span class="p">$ </span>byebye-env unpack</code></pre>
+      <p><code>pack</code> parses a <code>.env</code> before encrypting it and refuses a file that would not load later. The error names the line.</p>
+      <pre><code><span class="p">$ </span>byebye-env pack
+<span class="err">byebye-env: .env: line 12: unterminated "-quoted value; nothing written</span></code></pre>
     </div>
     <div class="table-wrap">
       <table>
@@ -195,57 +220,33 @@ postgres://app@db.internal/prod</code></pre>
           <tr><td>quoted value over several lines</td><td>kept, so PEM keys work</td></tr>
         </tbody>
       </table>
+      <p>Names use letters, digits and <code>_</code>. A name set twice is an error. There is no <code>${VAR}</code> expansion.</p>
     </div>
-  </div>
-</section>
-
-<section class="section narrow" id="code">
-  <div class="eyebrow">The code</div>
-  <h2>You type your PIN plus the current minute</h2>
-  <p>The PIN never appears on screen or in shell history. You add the current minute to it and keep the same number of digits. byebye-env subtracts the minute, and also tries the minute before and after, so typing across a minute boundary works.</p>
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>PIN</th><th>Time</th><th>You type</th></tr></thead>
-      <tbody>
-        <tr><td class="minute">123456</td><td class="minute">10:07</td><td class="minute">123463</td></tr>
-        <tr><td class="minute">123456</td><td class="minute">10:59</td><td class="minute">123515</td></tr>
-        <tr><td class="minute">999990</td><td class="minute">18:30</td><td class="minute">000020</td></tr>
-      </tbody>
-    </table>
-  </div>
-  <div class="callout">
-    <p>This is not a second factor. Someone who records the code and the minute can work out the PIN. It stops a glance at your screen and keeps the PIN out of logs. The PIN is checked only inside Argon2, so guessing it costs as much as guessing the password.</p>
   </div>
 </section>
 
 <section class="section narrow" id="security">
   <div class="eyebrow">Security</div>
-  <h2>The vault is safe to publish</h2>
-  <p>Security comes from the password and PIN, not from hiding the file or the code. The password must be at least 12 characters; a random passphrase of five or more words is better.</p>
-  <pre><code><span class="c"># vault.bin</span>
-<span class="s">"BYENV1"</span> | counter (8) | salt (16) | nonce (24) | ciphertext
-
-<span class="c"># key and cipher</span>
-key = <span class="k">Argon2id</span>(password + <span class="s">"\x00"</span> + PIN, salt)   <span class="c">// 3 passes, 512 MiB, 4 lanes</span>
-box = <span class="k">XChaCha20-Poly1305</span>(key, nonce, padded .env, aad = magic | counter)</code></pre>
-  <p>Every save draws a new salt and nonce. The file is padded to a multiple of 16 KiB, so its size doesn't reveal how many secrets it holds. The magic and counter are authenticated, so they can be read without the key but not changed.</p>
-  <h3>If someone takes over the repo</h3>
-  <p>They can delete the vault, which locks you out until you use <code>-offline</code>. They can serve an older version, which a binary built with <code>make build REPO=you/env</code> refuses: it embeds the vault's counter at build time and rejects anything lower. They cannot make a vault that opens with your password, so a forged one fails to decrypt.</p>
-  <p>byebye-env never updates its own code. Only the vault is downloaded, and it proves itself through the authentication tag. It never falls back to the embedded copy unless you pass <code>-offline</code>.</p>
+  <h2>The passphrase is typed, never passed</h2>
+  <p>byebye-env reads the passphrase from the terminal with echo off. No flag, environment variable or pipe can supply it, which keeps it out of shell history, CI logs and the context of an AI coding agent running commands for you. A new passphrase needs at least 12 characters and is typed twice; four or five random words work well.</p>
+  <p>Anyone holding the archive can guess passphrases offline. scrypt makes each guess cost about a second of CPU and 256 MiB of memory, so a long random passphrase is out of reach and a short one is not. The archive hides file contents, names, sizes and count. Only its total size shows.</p>
+  <h3>Opening a file someone sent you</h3>
+  <p>Unpacking treats the archive as untrusted. Every write goes through Go's <code>os.Root</code>, which refuses paths that leave the target folder through <code>..</code>, an absolute path, or a symlink planted earlier in the same archive. Setuid bits are dropped, and existing files are never replaced without <code>-force</code>.</p>
   <div class="callout">
-    <p>Out of scope: a compromised machine, where a keylogger sees the password and the code, and secrets after you load them. <code>export</code> leaves them in your shell's environment, <code>unlock</code> writes a plaintext file, and <code>run</code> is the narrowest of the three.</p>
+    <p>Out of scope: a compromised machine, where a keylogger sees the passphrase, and secrets after you load them. <code>export</code> leaves values in your shell's environment, <code>unpack</code> writes plaintext files, and <code>run</code> is the narrowest of the three.</p>
   </div>
 </section>
 
 <section class="section narrow" id="install">
   <div class="eyebrow">Install</div>
-  <h2>One command, then one repo</h2>
+  <h2>One command</h2>
   <pre><code><span class="p">$ </span>go install github.com/tomerfooks/byebye-env@latest</code></pre>
-  <p>Or download a binary from the <a href="https://github.com/tomerfooks/byebye-env/releases/latest">latest release</a> and check it against <code>SHA256SUMS</code>. Uploading needs the <a href="https://cli.github.com">GitHub CLI</a> logged in with write access to the vault repo. Reading needs it only when the repo is private.</p>
-  <pre><code><span class="p">$ </span>gh repo create you/env --private
-<span class="p">$ </span><span class="k">export</span> BYEBYE_ENV_REPO=you/env
-<span class="p">$ </span>cd my-project && byebye-env lock && rm .env</code></pre>
-  <p>To tie a binary to your vault and get <code>-offline</code> and the rollback check, clone the repo and run <code>make build REPO=you/env</code>. The <a href="https://github.com/tomerfooks/byebye-env#readme">README</a> covers every command and flag.</p>
+  <p>Or download a binary from the <a href="https://github.com/tomerfooks/byebye-env/releases/latest">latest release</a> and check it against <code>SHA256SUMS</code>.</p>
+  <pre><code><span class="p">$ </span>byebye-env pack                    <span class="c"># .env -> .env.age</span>
+<span class="p">$ </span>byebye-env pack -o backup.age docs/ notes.md
+<span class="p">$ </span>byebye-env list backup.age
+<span class="p">$ </span>byebye-env unpack backup.age</code></pre>
+  <p>The <a href="https://github.com/tomerfooks/byebye-env#readme">README</a> covers every command and flag.</p>
 </section>
 </main>
 

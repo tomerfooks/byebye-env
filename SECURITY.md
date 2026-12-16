@@ -4,10 +4,12 @@ Please report vulnerabilities privately through [GitHub's advisory form](https:/
 
 Useful reports include anything that lets someone:
 
-- decrypt a vault, or test password and PIN guesses faster than one Argon2id run each;
-- make byebye-env accept a modified, forged or rolled-back vault;
-- make byebye-env leak the password, PIN or decrypted values (to disk, logs, the network or another process) beyond what the README describes;
-- run code through a crafted vault, `.env` file or GitHub response.
+- make `unpack` write outside the target folder, or over a file without `-force`;
+- run code or exhaust memory through a crafted archive or `.env` file;
+- make byebye-env leak the passphrase or decrypted values (to disk, logs, the network or another process) beyond what the README describes;
+- supply the passphrase without a terminal.
+
+Flaws in the age format or its Go implementation belong upstream at [FiloSottile/age](https://github.com/FiloSottile/age); tell us too, so we can update.
 
 The threat model is in the README under "Security model". A compromised machine, and secrets after they have been exported into a shell, are out of scope.
 
