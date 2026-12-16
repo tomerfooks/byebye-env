@@ -102,6 +102,17 @@ mkdir -p ~/.claude/skills/byebye-env
 curl -fsSL https://raw.githubusercontent.com/tomerfooks/byebye-env/main/skill/SKILL.md -o ~/.claude/skills/byebye-env/SKILL.md
 ```
 
+## envlock: a script for any single file
+
+`envlock` in this repo is a separate bash script that needs only bash and `openssl`, with no Go and no age. It asks for a file (Tab completes, default `.env`), then for an output name. A plain file is encrypted into a binary (default `FILE.enc`); an encrypted one is decrypted, by default back to its original name. It works on any single file, such as a JSON of keys. It touches nothing else: no git, no `.gitignore`.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tomerfooks/byebye-env/main/envlock -o ~/.local/bin/envlock && chmod +x ~/.local/bin/envlock
+envlock
+```
+
+The format is `openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -md sha256` over a first line `BENV1 <name>` and the file's bytes, so plain `openssl enc -d` with those options opens it. A wrong passphrase is caught by that first line, but CBC carries no authentication, so a deliberately edited file is not detected. byebye-env's age files are. New passphrases need 12 characters and a second entry; re-packing must use the passphrase that opens the existing output, and an unchanged file leaves the output as it was.
+
 ## Security model
 
 Everything rests on the passphrase. Anyone who can read the repo can guess passphrases offline, and scrypt (age's default work factor) makes each guess cost about a second of CPU and 256 MiB of memory. A short passphrase still falls; a long random one does not.

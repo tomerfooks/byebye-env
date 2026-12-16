@@ -8,6 +8,7 @@ Keeps `.env` files in git, encrypted with a passphrase: `FILE.age` is committed,
 - `dotenv.go`: the `.env` parser. `pack` validates with it; `export` and `run` read with it.
 - `main_test.go`: round trip, standard-format check, passphrase rules, pack checks, variables, push into a local bare remote. `dotenv_test.go`: parser cases, errors with line numbers, shell quoting through a real `sh`.
 - `skill/SKILL.md`: the Claude Code skill. Installed locally as a symlink at `~/.claude/skills/byebye-env`.
+- `envlock`: standalone bash + openssl script that encrypts or decrypts any single file, asking for input and output names. Not part of the Go binary; no git steps by design.
 - `Makefile`: `build`, `test`.
 - `.github/workflows/ci.yml`: gofmt, vet, test on Linux, macOS, Windows. `release.yml`: on a `v*` tag, builds six binaries with `SHA256SUMS` and creates the GitHub release.
 - `docs/`: the one-page site (`index.html`, `logo.svg`, `CNAME`).
